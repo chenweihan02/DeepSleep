@@ -1,0 +1,3352 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DeepSleep — 架构总览</title>
+<style>
+  :root {
+    --bg: #fbfbfd;
+    --surface: #ffffff;
+    --text: #1d1d1f;
+    --muted: #6e6e73;
+    --faint: #86868b;
+    --line: #e5e5ea;
+    --line-strong: #d2d2d7;
+    --blue: #0071e3;
+    --blue-soft: rgba(0, 113, 227, 0.12);
+    --green: #34c759;
+    --indigo: #5e5ce6;
+    --orange: #ff9500;
+    --purple: #af52de;
+  }
+
+  * { box-sizing: border-box; }
+
+  html { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
+
+  body {
+    margin: 0;
+    color: var(--text);
+    background:
+      radial-gradient(1100px 480px at 50% -160px, #eef4ff 0%, rgba(238, 244, 255, 0) 65%),
+      var(--bg);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "PingFang SC", "Helvetica Neue", "Microsoft YaHei", sans-serif;
+    font-size: 16px;
+  }
+
+  /* ---------- Hero ---------- */
+  .hero {
+    max-width: 920px;
+    margin: 0 auto;
+    padding: 76px 24px 44px;
+    text-align: center;
+  }
+  .eyebrow {
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    color: var(--blue);
+    text-transform: uppercase;
+  }
+  .hero h1 {
+    margin: 16px 0 0;
+    font-size: clamp(42px, 5.6vw, 68px);
+    line-height: 1.08;
+    font-weight: 700;
+    letter-spacing: -0.025em;
+  }
+  .hero h1 .grad {
+    background: linear-gradient(92deg, #0071e3 0%, #5e5ce6 55%, #af52de 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  .lede {
+    max-width: 660px;
+    margin: 22px auto 0;
+    font-size: 20px;
+    line-height: 1.55;
+    color: var(--muted);
+  }
+
+  /* ---------- Explorer ---------- */
+  .explorer {
+    max-width: 1080px;
+    margin: 30px auto 0;
+    padding: 0 20px;
+  }
+  .explorer-shell {
+    background: var(--surface);
+    border: 1px solid #e8e8ed;
+    border-radius: 32px;
+    box-shadow: 0 24px 60px rgba(15, 23, 42, 0.06), 0 2px 6px rgba(15, 23, 42, 0.03);
+    padding: 24px 30px 28px;
+  }
+  .explorer-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 18px;
+    flex-wrap: wrap;
+    padding: 2px 2px 18px;
+    border-bottom: 1px solid #f0f0f3;
+  }
+  .segmented {
+    display: inline-flex;
+    padding: 3px;
+    border-radius: 999px;
+    background: #f0f0f4;
+  }
+  .segmented button {
+    appearance: none;
+    border: 0;
+    background: transparent;
+    color: var(--muted);
+    font: inherit;
+    font-size: 14px;
+    font-weight: 500;
+    padding: 8px 18px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: background .22s ease, color .22s ease, box-shadow .22s ease;
+  }
+  .segmented button:hover { color: var(--text); }
+  .segmented button.is-active {
+    background: #fff;
+    color: var(--text);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1), 0 0 0 0.5px rgba(0, 0, 0, 0.04);
+  }
+  .narration {
+    flex: 1 1 400px;
+    margin: 0;
+    min-height: 22px;
+    font-size: 14.5px;
+    line-height: 1.55;
+    color: var(--muted);
+    text-align: right;
+  }
+
+  .explorer-body { padding-top: 18px; }
+
+  /* ---------- Stage ---------- */
+  .stage-scroll {
+    overflow-x: auto;
+    padding: 4px 4px 2px;
+  }
+  .stage {
+    position: relative;
+    width: 860px;
+    height: 752px;
+    margin: 0 auto;
+  }
+  .edges {
+    position: absolute;
+    inset: 0;
+    width: 860px;
+    height: 752px;
+    pointer-events: none;
+    z-index: 1;
+    overflow: visible;
+  }
+  .edge {
+    fill: none;
+    stroke: #c9c9ce;
+    stroke-width: 1.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    marker-end: url(#arrow);
+    transition: stroke .28s ease, opacity .28s ease, stroke-width .28s ease;
+  }
+  .edge.active,
+  .edge.related {
+    stroke: var(--blue);
+    stroke-width: 2;
+    marker-end: url(#arrowActive);
+    opacity: 1 !important;
+  }
+  .edge.dim { opacity: .22; }
+  .edge-label {
+    font: 500 12.5px "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    fill: var(--faint);
+    paint-order: stroke;
+    stroke: #ffffff;
+    stroke-width: 4px;
+    stroke-linejoin: round;
+  }
+  .edge-label.accent { fill: #b25000; }
+
+  .flows { pointer-events: none; }
+  .flow {
+    fill: #0071e3; opacity: .92;
+    filter: drop-shadow(0 0 2.5px rgba(0, 113, 227, .45));
+    transition: opacity .28s ease;
+  }
+  .flow.is-dim { opacity: 0; }
+  .flow.is-active { fill: #ffffff; filter: drop-shadow(0 0 2px rgba(255, 255, 255, .9)); }
+  .flow.is-related { fill: #ffffff; filter: drop-shadow(0 0 2px rgba(255, 255, 255, .9)); }
+  .stage.has-focus .flow:not(.is-related) { opacity: 0; }
+
+  .node {
+    position: absolute;
+    z-index: 2;
+    cursor: pointer;
+    user-select: none;
+    outline: none;
+    font-family: inherit;
+    color: inherit;
+    background: #fff;
+    border: 1px solid var(--line);
+    transition: opacity .28s ease, transform .28s cubic-bezier(.4, 0, .2, 1),
+                box-shadow .28s ease, border-color .28s ease, background .28s ease;
+  }
+  .node:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 8px 22px rgba(15, 23, 42, 0.07);
+  }
+  .node:focus-visible { box-shadow: 0 0 0 3px var(--blue-soft); }
+  .node.selected {
+    border-color: var(--blue) !important;
+    box-shadow: 0 0 0 3px var(--blue-soft), 0 12px 28px rgba(15, 23, 42, 0.08) !important;
+  }
+  .node.dim { opacity: .28; }
+  .stage.has-focus .node { opacity: .42; }
+  .stage.has-focus .node.related { opacity: .86; }
+  .stage.has-focus .node.selected { opacity: 1; }
+  .stage.has-focus .edge { opacity: .2; }
+
+  .entry {
+    left: 210px; top: 0; width: 440px; height: 40px;
+    border-radius: 999px;
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+    font-size: 13.5px; font-weight: 500; color: var(--text);
+    padding: 0 16px;
+  }
+  .entry .sep { color: #c7c7cc; margin: 0 1px; }
+  .entry .item { display: inline-flex; align-items: center; gap: 5px; }
+  .entry svg { color: var(--muted); }
+
+  .host {
+    left: 60px; top: 78px; width: 740px; height: 44px;
+    border-radius: 13px;
+    background: #f5f5f7;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 18px;
+    font-size: 14px;
+  }
+  .host .host-title { font-weight: 600; color: var(--text); }
+  .host .host-sub { color: var(--muted); font-size: 13px; }
+
+  .session {
+    top: 172px; width: 355px; height: 156px;
+    border-radius: 20px;
+    padding: 15px 18px 14px;
+  }
+  .awake {
+    left: 60px;
+    background: linear-gradient(180deg, #f5fdf8 0%, #ffffff 62%);
+    border-color: #d9f2e3;
+  }
+  .sleep {
+    left: 445px;
+    background: linear-gradient(180deg, #f7f7ff 0%, #ffffff 62%);
+    border-color: #e1e1fb;
+  }
+  .card-head { display: flex; align-items: center; gap: 10px; }
+  .icon-badge {
+    width: 28px; height: 28px; border-radius: 50%;
+    display: inline-flex; align-items: center; justify-content: center;
+    flex: none;
+  }
+  .awake .icon-badge { background: rgba(52, 199, 89, 0.14); color: #1f9d46; }
+  .sleep .icon-badge { background: rgba(94, 92, 230, 0.14); color: #4b49d6; }
+  .session .card-title { font-size: 16px; font-weight: 600; letter-spacing: -0.01em; }
+  .session .card-sub { font-size: 12.5px; color: var(--muted); margin-top: 1px; }
+  .session ul {
+    list-style: none;
+    margin: 9px 0 0;
+    padding: 0;
+    display: grid;
+    gap: 4px;
+  }
+  .session li {
+    position: relative;
+    padding-left: 14px;
+    font-size: 13.5px;
+    line-height: 1.5;
+    color: #3a3a3c;
+  }
+  .session li::before {
+    content: "";
+    position: absolute;
+    left: 1px; top: 8px;
+    width: 5px; height: 5px;
+    border-radius: 50%;
+  }
+  .awake li::before { background: #7fd49b; }
+  .sleep li::before { background: #a5a3f5; }
+
+  .core {
+    left: 60px; top: 396px; width: 740px; height: 118px;
+    border-radius: 20px;
+    background: #f7fbff;
+    border-color: #d9ecfb;
+    padding: 13px 18px 14px;
+    cursor: default;
+  }
+  .core:hover { transform: none; }
+  .core-head {
+    display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
+  }
+  .core-title { font-size: 15px; font-weight: 600; }
+  .core-note { font-size: 12.5px; color: var(--muted); }
+  .chips {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 9px;
+    margin-top: 9px;
+  }
+  .chip {
+    position: relative;
+    border: 1px solid #e1eef9;
+    background: #fff;
+    border-radius: 12px;
+    padding: 8px 10px;
+    text-align: left;
+    cursor: pointer;
+    font-family: inherit;
+    color: inherit;
+    transition: border-color .22s ease, box-shadow .22s ease, transform .22s ease, opacity .28s ease;
+  }
+  .chip:hover { border-color: #b8d9f2; transform: translateY(-1px); }
+  .chip.selected { border-color: var(--blue) !important; box-shadow: 0 0 0 2.5px var(--blue-soft) !important; }
+  .chip.dim { opacity: .35; }
+  .stage.has-focus .chip { opacity: .5; }
+  .stage.has-focus .chip.related { opacity: .85; }
+  .stage.has-focus .chip.selected { opacity: 1; }
+  .chip-title { font-size: 14px; font-weight: 600; color: var(--text); }
+  .chip-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+  .knowledge {
+    left: 0; top: 570px; width: 860px; height: 150px;
+    border-radius: 20px;
+    background: #fbfbfc;
+    border-color: #ebebf0;
+    cursor: default;
+    padding: 0;
+  }
+  .knowledge:hover { transform: none; }
+  .knowledge-head {
+    position: absolute; left: 20px; right: 20px; top: 13px;
+    display: flex; align-items: center; justify-content: space-between;
+    pointer-events: none;
+  }
+  .knowledge-title {
+    display: inline-flex; align-items: center; gap: 7px;
+    font-size: 13.5px; font-weight: 600; letter-spacing: 0.02em; color: #9a4a00;
+  }
+  .knowledge-title .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--orange); }
+  .knowledge-note { font-size: 12.5px; color: var(--muted); }
+
+  .step {
+    position: absolute; top: 36px; height: 88px; width: 180px;
+    border-radius: 14px;
+    background: #fff;
+    border: 1px solid var(--line);
+    padding: 11px 12px 10px;
+    text-align: left;
+    cursor: pointer;
+    font-family: inherit; color: inherit;
+    transition: border-color .22s ease, box-shadow .22s ease, transform .22s ease, opacity .28s ease;
+  }
+  .step:hover { transform: translateY(-1px); box-shadow: 0 8px 20px rgba(15, 23, 42, 0.06); }
+  .step.selected { border-color: var(--blue) !important; box-shadow: 0 0 0 3px var(--blue-soft) !important; }
+  .step.dim { opacity: .28; }
+  .stage.has-focus .step { opacity: .42; }
+  .stage.has-focus .step.related { opacity: .86; }
+  .stage.has-focus .step.selected { opacity: 1; }
+  .step .step-kicker {
+    display: inline-flex; align-items: center; gap: 5px;
+    font-size: 10.5px; font-weight: 600; letter-spacing: 0.08em;
+    color: var(--faint);
+  }
+  .step .step-kicker .dot { width: 6px; height: 6px; border-radius: 50%; }
+  .step .step-title { margin-top: 5px; font-size: 14px; font-weight: 600; line-height: 1.25; }
+  .step .step-sub { margin-top: 4px; font-size: 12px; line-height: 1.4; color: var(--muted); }
+  .step.official { background: #fff9f2; border-color: #f8dcbd; }
+
+  /* ---------- Section shell ---------- */
+  .section {
+    max-width: 1080px;
+    margin: 92px auto 0;
+    padding: 0 20px;
+  }
+  .section-head { margin-bottom: 26px; }
+  .section-eyebrow {
+    font-size: 13px; font-weight: 600; letter-spacing: 0.12em;
+    color: var(--blue); text-transform: uppercase;
+  }
+  .section-title {
+    margin: 12px 0 10px;
+    font-size: clamp(30px, 3.4vw, 42px);
+    line-height: 1.15;
+    letter-spacing: -0.02em;
+    font-weight: 700;
+  }
+  .section-sub {
+    margin: 0;
+    max-width: 760px;
+    font-size: 17.5px;
+    line-height: 1.6;
+    color: var(--muted);
+  }
+  .panel {
+    background: var(--surface);
+    border: 1px solid #e8e8ed;
+    border-radius: 32px;
+    box-shadow: 0 20px 50px rgba(15, 23, 42, 0.05), 0 2px 6px rgba(15, 23, 42, 0.03);
+    padding: 30px 32px;
+  }
+
+
+  /* ---------- Context Engine module ---------- */
+  .ctx-steps { margin: 0; }
+  .ctx-steps button.is-active { background: var(--text); border-color: var(--text); color: #fff; }
+
+  .ctx-readout {
+    display: flex; align-items: flex-end; justify-content: space-between;
+    gap: 18px; flex-wrap: wrap;
+    margin: 18px 0 18px; padding: 18px 22px;
+    background: #f7f7f9; border: 1px solid #ececf0; border-radius: 18px;
+  }
+  .ctx-readout .used { display: flex; align-items: baseline; gap: 9px; }
+  .used-label { font-size: 13.5px; font-weight: 500; color: var(--muted); }
+  .used-value {
+    font-size: 42px; font-weight: 700; letter-spacing: -0.03em; line-height: 1;
+    font-variant-numeric: tabular-nums; color: var(--text);
+  }
+  .used-unit { font-size: 14px; color: var(--muted); }
+  .readout-right { display: flex; align-items: center; gap: 12px; font-size: 13.5px; color: var(--muted); }
+  .status-pill {
+    font-size: 13px; font-weight: 600; padding: 6px 13px; border-radius: 999px;
+  }
+  .status-pill.is-over { background: #fff3e2; color: #b25000; border: 1px solid #f8dcbd; }
+  .status-pill.is-ok { background: #e9f9ef; color: #17683a; border: 1px solid #c3ead1; }
+
+  .ctx-visual {
+    display: grid; grid-template-columns: 310px 1fr; gap: 24px; align-items: stretch;
+  }
+  .tube-card {
+    position: relative; background: #f7f7f9; border: 1px solid #ececf0;
+    border-radius: 20px; padding: 6px 10px 14px;
+  }
+  .tube-stage { position: relative; width: 282px; height: 488px; margin: 0 auto; }
+  .tube-body {
+    position: absolute; left: 30px; bottom: 34px; width: 190px; height: 300px;
+    border: 2px solid #c7c7cc; border-radius: 12px 12px 26px 26px;
+    background: linear-gradient(90deg, rgba(15,23,42,.02) 0%, rgba(255,255,255,0) 18%, rgba(15,23,42,.012) 100%);
+    box-shadow: inset 0 6px 14px rgba(15,23,42,.04);
+    pointer-events: none; z-index: 3;
+  }
+  .tube-stack {
+    position: absolute; left: 36px; bottom: 40px; width: 178px; height: 288px;
+    z-index: 2;
+  }
+  .seg {
+    position: absolute; left: 0; right: 0; z-index: 1;
+    border-radius: 6px; overflow: hidden;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 12px; font-weight: 600; color: #3a3a3c;
+    border: 1px solid rgba(15,23,42,.07);
+  }
+  .seg span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 6px; }
+  .seg-overflow {
+    position: absolute; left: 0; right: 0; z-index: 2;
+    border-radius: 8px 8px 0 0;
+    background: repeating-linear-gradient(45deg, rgba(255,149,0,.34) 0 8px, rgba(255,149,0,.13) 8px 16px);
+    border: 1px solid rgba(255,149,0,.42);
+  }
+  .overflow-badge {
+    position: absolute; left: 0; z-index: 5;
+    font-size: 11.5px; font-weight: 600; color: #b25000;
+    background: #fff3e2; border: 1px solid #f8c98a;
+    padding: 3px 9px; border-radius: 999px; white-space: nowrap;
+  }
+  .remain-zone {
+    position: absolute; left: 0; right: 0;
+    border: 1px dashed #d2d2d7; border-radius: 6px;
+    background: rgba(0,0,0,.012);
+    display: flex; align-items: flex-start; justify-content: center;
+    padding-top: 6px; font-size: 11.5px; color: #8e8e93; z-index: 0;
+  }
+  .tube-axis { position: absolute; left: 228px; bottom: 40px; width: 50px; height: 288px; z-index: 4; }
+  .tube-axis span {
+    position: absolute; right: 0; transform: translateY(50%);
+    font-size: 11.5px; color: var(--faint);
+    font-variant-numeric: tabular-nums;
+  }
+  .tube-axis span::before {
+    content: ""; position: absolute; right: 100%; margin-right: 6px; top: 50%;
+    width: 10px; height: 1px; background: #c7c7cc;
+  }
+  .tube-caption { text-align: center; font-size: 12px; color: var(--faint); padding-top: 2px; }
+
+  .ctx-legend-card {
+    background: #f7f7f9; border: 1px solid #ececf0; border-radius: 20px;
+    padding: 18px 20px 16px; display: flex; flex-direction: column;
+  }
+  .legend-head {
+    display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
+    font-size: 14px; font-weight: 600; color: var(--text); margin-bottom: 12px;
+  }
+  .legend-total { font-size: 12.5px; font-weight: 500; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .legend-list { display: grid; gap: 8px; flex: 1 1 auto; align-content: start; }
+  .layer-row {
+    display: flex; align-items: center; gap: 12px;
+    padding: 10px 12px; background: #fff; border: 1px solid var(--line); border-radius: 12px;
+  }
+  .swatch { width: 12px; height: 12px; border-radius: 4px; flex: none; }
+  .layer-main { flex: 1 1 auto; min-width: 0; }
+  .layer-name {
+    display: flex; align-items: center; gap: 8px;
+    font-size: 14px; font-weight: 600; color: var(--text);
+  }
+  .layer-desc { margin-top: 2px; font-size: 12.5px; color: var(--muted); line-height: 1.45; }
+  .layer-val { font-size: 13.5px; font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .lens-btn {
+    display: inline-flex; align-items: center; gap: 5px;
+    font: inherit; font-size: 12px; font-weight: 600; color: var(--blue);
+    background: #fff; border: 1px solid #cfe8fb; border-radius: 999px;
+    padding: 4px 10px 4px 8px; cursor: pointer; transition: all .2s ease;
+  }
+  .lens-btn:hover { background: #f0f8ff; }
+  .lens-btn.is-open { background: #eff6ff; border-color: #9fcdf3; }
+  .mag-hint { margin-top: 12px; font-size: 12.5px; line-height: 1.5; color: var(--faint); }
+
+  .ctx-note { margin: 18px 0 0; font-size: 14.5px; line-height: 1.65; color: var(--muted); }
+
+  .ctx-magnifier {
+    margin-top: 20px; padding: 20px 22px 22px;
+    background: #fafafc; border: 1px solid #ececf1; border-radius: 20px;
+  }
+  .ctx-magnifier[hidden] { display: none; }
+  .mag-head {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 14px; flex-wrap: wrap; margin-bottom: 16px;
+  }
+  .mag-title {
+    display: flex; align-items: center; gap: 10px;
+    font-size: 15px; font-weight: 600; color: var(--text);
+  }
+  .mag-badge {
+    width: 30px; height: 30px; border-radius: 50%;
+    background: rgba(0, 113, 227, 0.1); color: var(--blue);
+    display: inline-flex; align-items: center; justify-content: center; flex: none;
+  }
+  .mag-sub { font-size: 12.5px; color: var(--muted); line-height: 1.5; }
+  .hl-questions { margin-bottom: 18px; flex-wrap: wrap; }
+  .ev-grid { display: grid; grid-template-columns: 1fr 58px 1fr; align-items: stretch; }
+  .ev-card {
+    background: #fff; border: 1px solid var(--line); border-radius: 16px;
+    padding: 14px 12px 12px; display: flex; flex-direction: column; min-width: 0;
+  }
+  .ev-card-out { border-color: #cfe3f8; box-shadow: 0 6px 20px rgba(0, 113, 227, 0.06); }
+  .ev-card-head {
+    display: flex; align-items: baseline; justify-content: space-between; gap: 10px;
+    padding: 0 8px 10px; margin-bottom: 8px; border-bottom: 1px solid #f0f0f3;
+  }
+  .ev-card-title { font-size: 13.5px; font-weight: 600; color: var(--text); white-space: nowrap; }
+  .ev-card-meta { font-size: 12px; color: var(--faint); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .mag-log { padding: 2px 0; }
+  .log-line {
+    display: flex; align-items: center; gap: 8px;
+    height: 27px; padding: 0 10px; border-radius: 7px;
+    font: 12px/27px ui-monospace, "SF Mono", Menlo, Consolas, "PingFang SC", monospace;
+    color: #3a3a3c; white-space: nowrap;
+    transition: opacity .25s ease, background .25s ease, box-shadow .25s ease;
+  }
+  .log-line .ln { flex: none; width: 40px; color: #aeaeb2; }
+  .log-line .lv { flex: none; width: 44px; font-weight: 600; font-size: 11px; color: #8e8e93; }
+  .log-line .lv.WARN { color: #b25000; }
+  .log-line .lv.ERROR { color: #c9342b; }
+  .log-line .msg { overflow: hidden; text-overflow: ellipsis; }
+  .log-line.is-omit { opacity: .32; }
+  .log-line.is-ev { background: rgba(0, 113, 227, 0.1); box-shadow: inset 2px 0 0 var(--blue); }
+  .log-line.is-counter { background: rgba(255, 149, 0, 0.13); box-shadow: inset 2px 0 0 #ff9500; }
+  .ev-tag {
+    margin-left: auto; flex: none;
+    font: 600 10.5px/1 -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif;
+    padding: 3px 7px; border-radius: 999px; letter-spacing: 0.02em;
+  }
+  .ev-tag.evidence { background: #e3f0ff; color: #0a5fc2; }
+  .ev-tag.counter { background: #fff0dc; color: #b25000; }
+  .ev-gap {
+    display: flex; align-items: center; gap: 8px;
+    height: 24px; padding: 0 10px;
+    font-size: 11.5px; color: #b0b0b5; white-space: nowrap;
+  }
+  .ev-gap::before, .ev-gap::after { content: ""; flex: 1 1 auto; border-top: 1px dashed #e3e3e8; }
+  .ev-arrow {
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 8px; color: var(--blue);
+  }
+  .ev-arrow-circle {
+    width: 34px; height: 34px; border-radius: 50%;
+    background: #e9f3ff; display: inline-flex; align-items: center; justify-content: center;
+  }
+  .ev-arrow-label { font-size: 11.5px; line-height: 1.35; text-align: center; color: var(--muted); }
+  .ev-legend {
+    display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+    padding: 10px 8px 0; font-size: 12px; color: var(--muted);
+  }
+  .ev-legend i {
+    display: inline-block; width: 9px; height: 9px; border-radius: 3px;
+    margin-right: 5px; vertical-align: -0.5px;
+  }
+  .ev-foot { padding: 8px 8px 0; font-size: 12px; line-height: 1.5; color: var(--faint); }
+  .ev-concl { margin-top: auto; padding: 14px 8px 2px; }
+  .ev-concl-label {
+    font-size: 11.5px; font-weight: 600; letter-spacing: 0.08em;
+    color: var(--blue); margin-bottom: 6px;
+  }
+  .ev-concl p { margin: 0; font-size: 13.5px; line-height: 1.65; color: var(--text); }
+  .ev-concl p + p { margin-top: 6px; }
+  .ev-concl code {
+    font: 11.5px ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    background: #f2f2f6; padding: 1px 5px; border-radius: 5px; color: #3a3a3c;
+  }
+  .ev-concl strong { font-weight: 600; }
+
+  @media (max-width: 1080px) {
+    .ev-grid { grid-template-columns: 1fr; row-gap: 12px; }
+    .ev-arrow { flex-direction: row; padding: 2px 0; }
+    .ev-arrow-label br { display: none; }
+    .ev-arrow-label { line-height: 1; }
+  }
+
+  /* ---------- 2 Tool disclosure (tool_catalog) ---------- */
+  .td-flow {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 108px minmax(0, 1.24fr) 108px minmax(0, 1fr);
+    align-items: stretch;
+  }
+  .td-card {
+    background: #f7f7f9; border: 1px solid #ececf0; border-radius: 20px;
+    padding: 18px 16px 16px; display: flex; flex-direction: column; min-width: 0;
+  }
+  .td-card.is-next { border-color: #cfe3f8; background: #f7fbff; }
+  .td-kicker { font-size: 11.5px; font-weight: 600; letter-spacing: 0.08em; color: var(--muted); }
+  .td-card.is-next .td-kicker { color: #0a5fc2; }
+  .td-count { margin-top: 8px; display: flex; align-items: baseline; gap: 6px; }
+  .td-count b { font-size: 30px; line-height: 1; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+  .td-count span { font-size: 13px; color: var(--muted); }
+  .td-sub { margin: 6px 0 14px; font-size: 12px; color: var(--muted); line-height: 1.45; }
+  .td-label { font-size: 12px; font-weight: 600; color: var(--text); margin: 0 0 8px; display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+  .td-label em { font-style: normal; font-weight: 500; color: var(--faint); font-size: 11.5px; }
+  .td-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .td-chips.is-list { flex-direction: column; gap: 5px; }
+  .td-chips.is-list .td-chip { width: 100%; }
+  .td-chips.is-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px 6px; }
+  .td-chip {
+    display: inline-flex; align-items: center; gap: 6px; min-width: 0;
+    font: 500 11px/1 ui-monospace, "SF Mono", Menlo, Consolas, "PingFang SC", monospace;
+    padding: 6px 8px; border-radius: 8px; border: 1px solid #e3e3e8;
+    background: #fff; color: #3a3a3c; white-space: nowrap;
+    transition: background .25s ease, border-color .25s ease, color .25s ease, opacity .25s ease;
+  }
+  .td-chip .d { width: 5px; height: 5px; border-radius: 50%; flex: none; background: #b9b9c0; }
+  .td-chip.is-catalog { border-color: #7fb6f5; background: #eaf4ff; color: #0a5fc2; }
+  .td-chip.is-catalog .d { background: var(--blue); }
+  .td-chip .tag { margin-left: auto; font: 600 10px/1 -apple-system, "PingFang SC", sans-serif; color: #0a5fc2; background: #d9ecff; padding: 3px 6px; border-radius: 999px; }
+  .td-chip.is-dim { opacity: .3; border-style: dashed; background: transparent; }
+  .td-chip.is-matched, .td-chip.is-new { background: #eaf4ff; border-color: #7fb6f5; color: #0a5fc2; font-weight: 600; }
+  .td-chip.is-matched .d, .td-chip.is-new .d { background: var(--blue); }
+
+  .td-hidden {
+    margin-top: 12px; flex: 1 1 auto; min-height: 84px;
+    border: 1px dashed #d6d6dc; border-radius: 12px; background: rgba(0,0,0,.012);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+    font-size: 11.5px; color: var(--faint); text-align: center; padding: 10px;
+  }
+  .td-hidden b { font-weight: 600; color: var(--muted); font-size: 12.5px; }
+  .td-kept {
+    margin-top: auto; padding: 10px 12px; border-radius: 10px;
+    border: 1px dashed #d6d6dc; background: rgba(0,0,0,.015);
+    font-size: 12px; color: var(--muted); text-align: center;
+  }
+  .td-foot { margin-top: 12px; font-size: 12px; line-height: 1.55; color: var(--faint); }
+  .td-card.is-next .td-foot { color: var(--muted); }
+  .td-card code, .td-foot code {
+    font: 10.5px ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    background: #fff; border: 1px solid var(--line); padding: 1px 4px; border-radius: 4px; color: #3a3a3c;
+  }
+
+  .td-search {
+    display: flex; align-items: center; gap: 8px;
+    background: #fff; border: 1px solid #d9e6f5; border-radius: 10px;
+    padding: 8px 10px; margin-bottom: 10px;
+  }
+  .td-search svg { color: var(--blue); flex: none; }
+  .td-search code { font: 600 12px ui-monospace, "SF Mono", Menlo, Consolas, monospace; color: #0a5fc2; }
+  .td-hit { margin-left: auto; font-size: 11.5px; font-weight: 600; color: #0a5fc2; background: #eaf4ff; padding: 3px 8px; border-radius: 999px; white-space: nowrap; }
+  .td-qs { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; margin-top: 10px; }
+  .td-qs > span { font-size: 11.5px; color: var(--faint); margin-right: 1px; }
+  .td-q {
+    appearance: none; cursor: pointer; font: 500 11px/1 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    padding: 4px 8px; border-radius: 999px; border: 1px solid var(--line); background: #fff; color: var(--muted);
+    transition: all .18s ease;
+  }
+  .td-q:hover { color: var(--text); border-color: var(--line-strong); }
+  .td-q.is-active { background: var(--text); border-color: var(--text); color: #fff; }
+
+  .td-link {
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 5px; padding: 0 3px; min-width: 0;
+  }
+  .td-link-chip {
+    font: 600 10px/1.4 ui-monospace, "SF Mono", Menlo, Consolas, "PingFang SC", monospace;
+    color: #0a5fc2; background: #eaf4ff; border: 1px solid #cfe3f8;
+    padding: 5px 7px; border-radius: 8px; text-align: center; white-space: nowrap;
+    max-width: 100%; overflow: hidden;
+  }
+  .td-link-chip b { font-weight: 700; }
+  .td-link-note { font-size: 11.5px; color: var(--faint); white-space: nowrap; text-align: center; }
+  .td-link svg { display: block; overflow: visible; max-width: 100%; }
+
+  @media (max-width: 1080px) {
+    .td-flow { grid-template-columns: 1fr; }
+    .td-link { padding: 10px 0; }
+    .td-link svg { transform: rotate(90deg); }
+    .td-kept { margin-top: 12px; }
+  }
+
+  /* ---------- 3 Permission / approval / sandbox ---------- */
+  .gp-cases { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+  .gp-cases-label { font-size: 13px; color: var(--faint); margin-right: 2px; }
+  .gp-case {
+    appearance: none; cursor: pointer; font: inherit; font-size: 13.5px; font-weight: 500;
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 8px 14px; border-radius: 999px; border: 1px solid var(--line);
+    background: #fff; color: var(--muted); transition: all .2s ease;
+  }
+  .gp-case:hover { color: var(--text); border-color: var(--line-strong); }
+  .gp-case.is-active { background: var(--text); border-color: var(--text); color: #fff; }
+  .gp-case code { font: 500 12px ui-monospace, "SF Mono", Menlo, Consolas, monospace; color: var(--faint); }
+  .gp-case.is-active code { color: rgba(255,255,255,.65); }
+
+  .gp-callbar {
+    display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+    background: #f7f7f9; border: 1px solid #ececf0; border-radius: 16px;
+    padding: 14px 18px; margin-bottom: 16px;
+  }
+  .gp-callbar-main { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; min-width: 0; }
+  .gp-callbar-label { font-size: 13px; font-weight: 500; color: var(--muted); }
+  .gp-callbar-tool { font: 700 16px ui-monospace, "SF Mono", Menlo, Consolas, monospace; color: var(--text); }
+  .gp-callbar-args {
+    font: 500 12.5px/1.5 ui-monospace, "SF Mono", Menlo, Consolas, "PingFang SC", monospace;
+    color: #0a5fc2; background: #eaf4ff; border: 1px solid #d5e6f7;
+    padding: 5px 10px; border-radius: 8px;
+  }
+  .gp-callbar-args .k { color: #5b84ad; }
+  .gp-callbar-args .sep { color: #9bbbd8; margin: 0 6px; }
+  .gp-callbar-note { font-size: 14px; color: var(--muted); }
+
+  .gp-flow {
+    display: grid; grid-template-columns: minmax(0,1fr) 52px minmax(0,1fr) 52px minmax(0,1fr);
+    align-items: stretch;
+  }
+  .gp-card {
+    background: #f7f7f9; border: 1px solid #ececf0; border-radius: 20px;
+    padding: 20px 20px 18px; display: flex; flex-direction: column; min-width: 0;
+  }
+  .gp-kicker {
+    display: flex; align-items: center; gap: 8px;
+    font-size: 12.5px; font-weight: 600; letter-spacing: 0.04em; color: var(--muted);
+  }
+  .gp-step {
+    width: 20px; height: 20px; border-radius: 50%; background: #e9e9ee; color: var(--muted);
+    font-size: 11.5px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center;
+  }
+  .gp-verdict { margin-top: 14px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .gp-verdict-main { font-size: 19px; font-weight: 700; letter-spacing: -0.01em; color: var(--text); }
+  .gp-pill { font-size: 12.5px; font-weight: 600; padding: 4px 10px; border-radius: 999px; white-space: nowrap; }
+  .gp-pill.is-warn { background: #fff3e2; color: #b25000; border: 1px solid #f8dcbd; }
+  .gp-pill.is-ok { background: #e9f9ef; color: #17683a; border: 1px solid #c3ead1; }
+  .gp-pill.is-neutral { background: #eef2f7; color: #475569; border: 1px solid #dbe3ec; }
+  .gp-desc { margin: 10px 0 0; font-size: 14px; line-height: 1.6; color: var(--muted); }
+  .gp-scope-block { margin-top: 16px; }
+  .gp-scope-label { font-size: 12.5px; font-weight: 600; color: var(--faint); display: flex; justify-content: space-between; margin-bottom: 7px; }
+  .gp-scope-label em { font-style: normal; font-weight: 500; }
+  .gp-ladder { display: flex; flex-wrap: wrap; gap: 6px; }
+  .gp-ladder span {
+    font-size: 13px; padding: 6px 11px; border-radius: 8px;
+    border: 1px solid var(--line); background: #fff; color: var(--muted);
+  }
+  .gp-ladder span.is-on { background: #eaf4ff; border-color: #7fb6f5; color: #0a5fc2; font-weight: 600; }
+  .gp-hint { margin-top: auto; padding-top: 12px; border-top: 1px solid #e8e8ed; font-size: 13px; line-height: 1.55; color: var(--faint); }
+
+  .gp-approval { margin-top: 14px; background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 14px 14px 12px; }
+  .gp-approval-title { font-size: 15px; font-weight: 600; color: var(--text); line-height: 1.4; }
+  .gp-approval-facts { margin-top: 10px; display: grid; gap: 5px; }
+  .gp-approval-facts div { display: flex; gap: 8px; font-size: 13px; line-height: 1.5; }
+  .gp-approval-facts .fk { color: var(--faint); flex: none; width: 34px; }
+  .gp-approval-facts .fv {
+    color: #3a3a3c; word-break: break-word;
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, "PingFang SC", monospace;
+    font-size: 12.5px;
+  }
+  .gp-scopes { margin-top: 12px; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .gp-scope {
+    font-size: 13px; text-align: center; padding: 7px 4px; border-radius: 8px;
+    border: 1px solid var(--line); color: var(--muted); background: #fafafc;
+  }
+  .gp-scope.is-on { background: #eaf4ff; border-color: #7fb6f5; color: #0a5fc2; font-weight: 600; }
+  .gp-approval-note { margin-top: 10px; font-size: 13px; line-height: 1.6; color: var(--faint); }
+  .gp-approval-skip {
+    border: 1px dashed #d6d6dc; background: #fbfbfc;
+    display: flex; align-items: center; gap: 12px; padding: 16px 14px;
+  }
+  .gp-skip-ic {
+    width: 30px; height: 30px; border-radius: 50%; background: #e9f9ef; color: #17683a;
+    display: inline-flex; align-items: center; justify-content: center; flex: none;
+    font-size: 14px; font-weight: 700;
+  }
+  .gp-approval-skip .gp-approval-title { font-size: 15px; }
+  .gp-approval-skip .gp-approval-note { margin-top: 3px; }
+  .gp-card-foot { margin-top: auto; padding-top: 12px; font-size: 13px; line-height: 1.6; color: var(--faint); }
+
+  .gp-checks { margin-top: 14px; display: grid; gap: 10px; flex: 1 1 auto; align-content: start; }
+  .gp-check { display: flex; gap: 9px; font-size: 13.5px; line-height: 1.5; color: #3a3a3c; }
+  .gp-check > span:last-child { min-width: 0; }
+  .gp-check-desc { display: block; margin-top: 1px; font-size: 13px; line-height: 1.5; color: var(--muted); word-break: break-word; }
+  .gp-check .ic {
+    flex: none; width: 18px; height: 18px; border-radius: 50%;
+    display: inline-flex; align-items: center; justify-content: center;
+    font-size: 10px; font-weight: 700; margin-top: 1px;
+  }
+  .gp-check.is-ok .ic { background: #e3f6ea; color: #17683a; }
+  .gp-check.is-fail .ic { background: #fdecea; color: #b42318; }
+  .gp-check.is-info .ic { background: #eef2f7; color: #64748b; }
+  .gp-check b { display: block; font-weight: 600; color: var(--text); }
+  .gp-outcome { margin-top: 14px; padding: 11px 12px; border-radius: 12px; display: flex; flex-direction: column; gap: 2px; }
+  .gp-outcome.is-ok { background: #e9f9ef; border: 1px solid #c3ead1; }
+  .gp-outcome.is-deny { background: #fdecea; border: 1px solid #f6c9c4; }
+  .gp-outcome-label { font-size: 14.5px; font-weight: 700; }
+  .gp-outcome.is-ok .gp-outcome-label { color: #17683a; }
+  .gp-outcome.is-deny .gp-outcome-label { color: #b42318; }
+  .gp-outcome-detail { font-size: 13px; line-height: 1.45; color: var(--muted); }
+
+  .gp-arrow { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; }
+  .gp-arrow-circle {
+    width: 34px; height: 34px; border-radius: 50%; background: #eaf4ff; color: var(--blue);
+    display: inline-flex; align-items: center; justify-content: center;
+  }
+  .gp-arrow-label { font-size: 12.5px; color: var(--muted); white-space: nowrap; }
+
+  .gp-notes {
+    display: grid; grid-template-columns: 1fr 1fr; margin-top: 18px;
+    background: #f7f7f9; border: 1px solid #ececf0; border-radius: 16px; padding: 16px 20px;
+  }
+  .gp-note { padding-right: 24px; }
+  .gp-note + .gp-note { padding-left: 24px; padding-right: 0; border-left: 1px solid #e6e6eb; }
+  .gp-note b { display: block; font-size: 13.5px; font-weight: 600; color: var(--text); margin-bottom: 4px; }
+  .gp-note span { font-size: 13.5px; line-height: 1.65; color: var(--muted); }
+
+  .sb-panel { margin-top: 22px; background: #f7f7f9; border: 1px solid #ececf0; border-radius: 20px; padding: 20px 20px 18px; }
+  .sb-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 24px; }
+  .sb-title { font-size: 17px; font-weight: 600; letter-spacing: -0.01em; color: var(--text); }
+  .sb-sub { font-size: 13.5px; color: var(--faint); }
+  .sb-boundary {
+    position: relative; display: grid; grid-template-columns: 1.05fr 1fr; gap: 22px; align-items: center;
+    border: 1.5px solid #b9d9f7; background: linear-gradient(180deg, #f5faff 0%, #eff7ff 100%);
+    border-radius: 20px; padding: 24px 20px 18px;
+  }
+  .sb-boundary-tag {
+    position: absolute; top: -11px; left: 18px;
+    font-size: 11.5px; font-weight: 600; letter-spacing: 0.04em; color: #0a5fc2;
+    background: #eaf4ff; border: 1px solid #b9d9f7; padding: 3px 10px; border-radius: 999px;
+  }
+  .sb-workspace { background: #fff; border: 1px solid #d5e6f7; border-radius: 14px; padding: 13px 14px 14px; }
+  .sb-workspace-head {
+    display: flex; align-items: baseline; justify-content: space-between; gap: 10px;
+    font-size: 13px; font-weight: 600; color: #0a5fc2; margin-bottom: 10px;
+  }
+  .sb-workspace-head em { font-style: normal; font-weight: 500; color: #6b9bcc; font-size: 12.5px; }
+  .sb-proc {
+    display: flex; align-items: center; gap: 12px;
+    background: #f7fbff; border: 1px solid #dbe9f8; border-radius: 12px; padding: 12px 13px;
+  }
+  .sb-proc-icon {
+    width: 34px; height: 34px; border-radius: 10px; background: #eaf4ff; color: var(--blue);
+    display: inline-flex; align-items: center; justify-content: center; flex: none;
+  }
+  .sb-proc-text b { display: block; font-size: 15px; font-weight: 600; color: var(--text); }
+  .sb-proc-text span { display: block; margin-top: 2px; font-size: 13px; line-height: 1.5; color: var(--muted); }
+  .sb-inside-rules { display: grid; gap: 12px; }
+  .sb-in-rule { display: flex; gap: 10px; align-items: flex-start; }
+  .sb-in-rule .ic {
+    flex: none; width: 18px; height: 18px; border-radius: 50%; background: #e3f6ea; color: #17683a;
+    font-size: 10px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; margin-top: 1px;
+  }
+  .sb-in-rule b { display: block; font-size: 13.5px; font-weight: 600; color: var(--text); }
+  .sb-in-desc { display: block; margin-top: 1px; font-size: 13px; line-height: 1.5; color: var(--muted); }
+  .sb-outside { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 14px; padding: 0 4px; }
+  .sb-outside-label { font-size: 13px; color: var(--faint); margin-right: 2px; }
+  .sb-out-pill {
+    display: inline-flex; align-items: center; gap: 5px; font-size: 13px; color: var(--muted);
+    background: #fff; border: 1px solid #e3e3e8; padding: 6px 12px; border-radius: 999px;
+  }
+  .sb-out-pill i { font-style: normal; font-weight: 700; color: #c9342b; font-size: 11px; }
+  .sb-fail {
+    display: flex; gap: 12px; align-items: flex-start; margin-top: 16px;
+    padding: 14px 16px; border-radius: 14px; background: #fffaf3; border: 1px solid #f3cf9b;
+  }
+  .sb-fail-ic {
+    flex: none; width: 24px; height: 24px; border-radius: 50%; background: #ffe9cc; color: #b25000;
+    font-size: 13px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; margin-top: 1px;
+  }
+  .sb-fail-text b { display: block; font-size: 15px; font-weight: 600; color: #7a4a12; }
+  .sb-fail-text span { display: block; margin-top: 2px; font-size: 13.5px; line-height: 1.6; color: #8a5a20; }
+
+  @media (max-width: 1080px) {
+    .gp-flow { grid-template-columns: 1fr; }
+    .gp-arrow { padding: 10px 0; }
+    .gp-arrow svg { transform: rotate(90deg); }
+    .gp-notes { grid-template-columns: 1fr; }
+    .gp-note + .gp-note { padding-left: 0; padding-right: 0; border-left: 0; border-top: 1px solid #e6e6eb; margin-top: 12px; padding-top: 12px; }
+    .sb-boundary { grid-template-columns: 1fr; }
+  }
+
+  /* ---------- 4 Memory system ---------- */
+  .mf-flow { display: grid; grid-template-columns: minmax(0,1fr) 40px minmax(0,1fr) 40px minmax(0,1fr) 40px minmax(0,1fr); align-items: stretch; }
+  .mf-stage {
+    background: #f7f7f9; border: 1px solid #ececf0; border-radius: 20px; padding: 14px 14px 12px;
+    display: flex; flex-direction: column; min-width: 0; cursor: pointer; transition: all .22s ease; outline: none;
+  }
+  .mf-stage[data-stage="1"] { --acc: #0071e3; --acc-soft: rgba(0, 113, 227, .10); }
+  .mf-stage[data-stage="2"] { --acc: #c2670a; --acc-soft: rgba(255, 149, 0, .12); }
+  .mf-stage[data-stage="3"] { --acc: #1f8a4c; --acc-soft: rgba(52, 199, 89, .14); }
+  .mf-stage[data-stage="4"] { --acc: #0a5fc2; --acc-soft: rgba(0, 113, 227, .10); }
+  .mf-stage:hover { border-color: #d6d6dc; }
+  .mf-stage.is-active, .mf-stage:focus-visible { background: #fff; border-color: var(--acc); box-shadow: 0 0 0 3px var(--acc-soft), 0 10px 24px rgba(15, 23, 42, .07); }
+  .mf-head { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+  .mf-no {
+    width: 22px; height: 22px; border-radius: 50%; background: #e9e9ee; color: var(--muted);
+    font-size: 12px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; flex: none; transition: all .2s ease;
+  }
+  .mf-stage.is-active .mf-no { background: var(--acc); color: #fff; }
+  .mf-title { font-size: 14.5px; font-weight: 600; color: var(--text); }
+  .mf-scene { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 8px; min-width: 0; }
+  .mf-cap { margin-top: 12px; padding-top: 10px; border-top: 1px solid #e9e9ee; font-size: 12.5px; line-height: 1.5; color: var(--faint); }
+  .mf-stage.is-active .mf-cap { color: var(--muted); }
+  .mf-link { display: flex; align-items: center; justify-content: center; }
+  .mf-link svg { display: block; }
+
+  .mf-chat { display: flex; flex-direction: column; gap: 8px; }
+  .mf-bub { font-size: 13px; line-height: 1.5; padding: 8px 11px; border-radius: 14px; max-width: 94%; }
+  .mf-bub.is-user { align-self: flex-end; background: #0071e3; color: #fff; border-bottom-right-radius: 5px; max-width: 100%; }
+  .mf-bub.is-ai { align-self: flex-start; background: #fff; border: 1px solid #e5e5ea; color: #3a3a3c; border-bottom-left-radius: 5px; }
+
+  .mf-card { background: #fff; border: 1px dashed #d2d2d7; border-radius: 14px; padding: 11px 12px 10px; }
+  .mf-card-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .mf-card-title { font-size: 14px; font-weight: 600; color: var(--text); }
+  .mf-badge { font-size: 11.5px; font-weight: 600; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
+  .mf-badge.is-cand { background: #fff3e2; color: #b25000; border: 1px solid #f8dcbd; }
+  .mf-card-line { margin-top: 6px; font-size: 12.5px; line-height: 1.55; color: var(--muted); }
+  .mf-card-lock {
+    display: inline-flex; align-items: center; margin-top: 10px; font-size: 12px; font-weight: 500;
+    color: #b25000; background: #fff7ec; border-radius: 8px; padding: 4px 8px;
+  }
+
+  .mf-review { background: #fff; border: 1px solid #ececf0; border-radius: 14px; padding: 9px 11px; display: grid; gap: 4px; }
+  .mf-check { display: flex; align-items: center; gap: 7px; font-size: 12.5px; color: #3a3a3c; line-height: 1.5; }
+  .mf-check i {
+    flex: none; width: 15px; height: 15px; border-radius: 50%; background: #e3f6ea; color: #17683a;
+    font-style: normal; font-size: 9px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center;
+  }
+  .mf-approve {
+    margin-top: 5px; display: flex; align-items: center; justify-content: center; gap: 6px;
+    font-size: 12.5px; font-weight: 600; color: #17683a; background: #e9f9ef; border: 1px solid #c3ead1; border-radius: 9px; padding: 6px 8px;
+  }
+
+  .mf-recall { display: flex; flex-direction: column; gap: 7px; min-width: 0; }
+  .mf-q { align-self: flex-end; font-size: 12.5px; font-weight: 500; padding: 7px 11px; border-radius: 13px; border-bottom-right-radius: 5px; background: #0071e3; color: #fff; }
+  .mf-sys { background: #f4f3ff; border: 1px solid #d9d8fb; border-radius: 12px; padding: 8px 10px; }
+  .mf-sys-label { font-size: 11px; font-weight: 600; color: #5b58c9; }
+  .mf-sys-line { margin-top: 3px; font-size: 12px; line-height: 1.5; color: #3a3a3c; }
+  .mf-sys-line b { font-weight: 600; color: #1d1d1f; }
+  .mf-out { background: #fff; border: 1px solid #ececf0; border-radius: 12px; padding: 8px 10px; display: grid; gap: 5px; }
+  .mf-out-row { display: flex; align-items: center; gap: 7px; }
+  .mf-out-row b { flex: none; width: 48px; font-size: 11.5px; font-weight: 600; color: #3a3a3c; }
+  .mf-out-row i { display: block; height: 5px; border-radius: 999px; background: #e3e3e8; flex: 1; }
+  .mf-out-row:nth-child(odd) i { max-width: 78%; }
+
+  .mem-sep { height: 1px; background: #ececf0; margin: 26px 0 22px; }
+  .mem-layers-head { margin-bottom: 10px; font-size: 13.5px; font-weight: 600; color: var(--muted); }
+  .mem-layers { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .mem-layer { display: flex; align-items: center; gap: 12px; background: #f7f7f9; border: 1px solid #ececf0; border-radius: 16px; padding: 13px 15px; min-width: 0; }
+  .mem-layer-icon { flex: none; width: 36px; height: 36px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; }
+  .mem-layer.is-core .mem-layer-icon { background: #e7e6fd; color: #4b48c4; }
+  .mem-layer.is-index .mem-layer-icon { background: #e3f0ff; color: #0a5fc2; }
+  .mem-layer-body { min-width: 0; }
+  .mem-layer-title { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 14px; font-weight: 600; color: var(--text); }
+  .mem-layer-title code { font: 600 12px ui-monospace, "SF Mono", Menlo, Consolas, monospace; color: #4b48c4; background: rgba(94, 92, 230, .13); padding: 1px 6px; border-radius: 5px; }
+  .mem-tag { font-size: 11.5px; font-weight: 600; padding: 2px 8px; border-radius: 999px; }
+  .mem-tag.is-core { background: #e3e2fd; color: #3d3ab8; }
+  .mem-tag.is-index { background: #e3f0ff; color: #0a5fc2; }
+  .mem-layer-desc { margin-top: 3px; font-size: 13px; line-height: 1.5; color: var(--muted); }
+  .mem-layer-desc b { font-weight: 600; color: #3a3a3c; }
+  .mem-foot { margin-top: 14px; font-size: 13px; line-height: 1.5; color: var(--faint); }
+
+  @media (max-width: 1080px) {
+    .mf-flow { grid-template-columns: 1fr; gap: 8px; }
+    .mf-link { height: 24px; }
+    .mf-link svg { transform: rotate(90deg); }
+    .mem-layers { grid-template-columns: 1fr; }
+  }
+
+  /* ---------- 1 Lifecycle ---------- */  /* ---------- 1 Lifecycle ---------- */
+  .life-head {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 16px; flex-wrap: wrap;
+    margin-bottom: 20px;
+  }
+  .life-status {
+    display: inline-flex; align-items: center; gap: 10px;
+    padding: 9px 16px 9px 14px;
+    border-radius: 999px;
+    background: #f5f5f7;
+    border: 1px solid #e8e8ed;
+    font-size: 15px; font-weight: 600;
+    transition: background .3s ease, border-color .3s ease, color .3s ease;
+  }
+  .life-status .life-dot {
+    width: 9px; height: 9px; border-radius: 50%;
+    background: #8e8e93;
+    transition: background .3s ease;
+  }
+  .life-status.is-sleep { background: rgba(94, 92, 230, 0.08); border-color: rgba(94, 92, 230, 0.22); color: #3f3db8; }
+  .life-status.is-sleep .life-dot { background: var(--indigo); }
+  .life-status.is-awake { background: rgba(52, 199, 89, 0.1); border-color: rgba(52, 199, 89, 0.28); color: #1a7a3c; }
+  .life-status.is-awake .life-dot { background: var(--green); }
+  .life-meta { font-size: 14px; color: var(--muted); }
+
+  .life-stage {
+    background: #f7f7f9;
+    border: 1px solid #ececf0;
+    border-radius: 20px;
+    padding: 22px 24px;
+    display: grid;
+    gap: 16px;
+  }
+  .lane { display: flex; align-items: center; gap: 16px; }
+  .lane-label {
+    flex: 0 0 132px;
+    display: inline-flex; align-items: center; gap: 7px;
+    font-size: 14px; font-weight: 600; color: #3a3a3c;
+  }
+  .lane-label .dot { width: 8px; height: 8px; border-radius: 50%; }
+  .dot.green { background: var(--green); }
+  .dot.indigo { background: var(--indigo); }
+  .dot.gray { background: #8e8e93; }
+  .lane-track {
+    position: relative;
+    flex: 1 1 auto;
+    height: 50px;
+    border-radius: 13px;
+    background: #ececf1;
+    overflow: hidden;
+  }
+  .lane-idle {
+    position: absolute; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 13.5px; color: var(--faint);
+    opacity: 1; transition: opacity .3s ease;
+  }
+  .lane-block {
+    position: absolute; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+    border-radius: 13px;
+    background: linear-gradient(90deg, rgba(52, 199, 89, 0.16), rgba(52, 199, 89, 0.26));
+    border: 1px solid rgba(52, 199, 89, 0.35);
+    color: #17683a;
+    font-size: 14px; font-weight: 600;
+    opacity: 0; transform: translateY(6px);
+    transition: opacity .35s ease, transform .35s cubic-bezier(.2, .7, .3, 1);
+  }
+  .sleep-fill {
+    position: absolute; left: 0; top: 0; bottom: 0;
+    width: 0%;
+    border-radius: 13px;
+    background: linear-gradient(90deg, rgba(94, 92, 230, 0.15), rgba(94, 92, 230, 0.25));
+    transition: width .7s cubic-bezier(.2, .7, .2, 1), background .35s ease;
+  }
+  .lane-caption {
+    position: absolute; inset: 0;
+    display: flex; align-items: center;
+    padding-left: 16px;
+    font-size: 14px; font-weight: 500; color: #3a3a3c;
+    z-index: 1;
+  }
+
+  .lifecycle[data-step="1"] .sleep-fill { width: 40%; }
+  .lifecycle[data-step="2"] .sleep-fill { width: 40%; background: rgba(142, 142, 147, 0.22); }
+  .lifecycle[data-step="3"] .sleep-fill { width: 100%; background: linear-gradient(90deg, rgba(94, 92, 230, 0.15), rgba(94, 92, 230, 0.25)); }
+  .lifecycle[data-step="2"] .awake-block,
+  .lifecycle[data-step="3"] .awake-block { opacity: 1; transform: translateY(0); }
+  .lifecycle[data-step="2"] .lane-idle,
+  .lifecycle[data-step="3"] .lane-idle { opacity: 0; }
+
+  .life-bottom { margin-top: 22px; }
+  .life-steps {
+    display: flex; flex-wrap: wrap; gap: 8px;
+  }
+  .life-steps button {
+    appearance: none;
+    border: 1px solid #e5e5ea;
+    background: #fff;
+    color: var(--muted);
+    font: inherit;
+    font-size: 13.5px;
+    font-weight: 500;
+    padding: 8px 15px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: all .22s ease;
+  }
+  .life-steps button:hover { color: var(--text); border-color: var(--line-strong); }
+  .life-steps button.is-active {
+    background: var(--text);
+    border-color: var(--text);
+    color: #fff;
+  }
+  .life-note {
+    margin: 14px 0 0;
+    min-height: 24px;
+    font-size: 14.5px;
+    line-height: 1.65;
+    color: var(--muted);
+  }
+
+  /* ---------- 2 Sessions ---------- */
+  .session-tabs { margin-bottom: 22px; }
+  .session-grid {
+    display: grid;
+    grid-template-columns: 320px 1fr;
+    gap: 30px;
+    align-items: start;
+  }
+  .session-profile {
+    border-radius: 20px;
+    padding: 24px 24px 22px;
+    border: 1px solid var(--line);
+    background: #fafafc;
+  }
+  .session-profile .prof-badge {
+    width: 36px; height: 36px; border-radius: 50%;
+    display: inline-flex; align-items: center; justify-content: center;
+  }
+  .session-profile h3 { margin: 14px 0 8px; font-size: 21px; font-weight: 700; letter-spacing: -0.01em; }
+  .session-profile p { margin: 0; font-size: 15px; line-height: 1.65; color: #3a3a3c; }
+  .prof-tags { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 16px; }
+  .prof-tags span {
+    font-size: 12.5px; font-weight: 500;
+    padding: 5px 11px; border-radius: 999px;
+    background: #fff; border: 1px solid var(--line);
+    color: #3a3a3c;
+  }
+  .session-attrs { border-top: 1px solid #f0f0f3; }
+  .attr-row {
+    display: grid;
+    grid-template-columns: 150px 1fr;
+    gap: 16px;
+    padding: 15px 2px;
+    border-bottom: 1px solid #f0f0f3;
+    align-items: baseline;
+  }
+  .attr-row:last-child { border-bottom: 0; }
+  .attr-label { font-size: 13.5px; font-weight: 500; color: var(--faint); }
+  .attr-value { font-size: 15px; line-height: 1.6; color: var(--text); }
+
+  /* ---------- 3 Tools ---------- */
+  .tools-layout {
+    display: grid;
+    grid-template-columns: 1fr 400px;
+    gap: 26px;
+    align-items: start;
+  }
+  .tools-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
+  }
+  .tool-btn {
+    appearance: none;
+    text-align: left;
+    font-family: inherit;
+    color: inherit;
+    cursor: pointer;
+    background: #fff;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 13px 14px;
+    transition: all .22s ease;
+  }
+  .tool-btn:hover { transform: translateY(-1px); box-shadow: 0 8px 20px rgba(15, 23, 42, 0.06); }
+  .tool-btn.is-active {
+    border-color: var(--blue);
+    box-shadow: 0 0 0 3px var(--blue-soft);
+  }
+  .tool-name {
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, "PingFang SC", monospace;
+    font-size: 13.5px; font-weight: 600; color: var(--text);
+  }
+  .tool-zh { margin-top: 3px; font-size: 12.5px; color: var(--muted); }
+  .tool-detail {
+    background: #fafafc;
+    border: 1px solid #ececf1;
+    border-radius: 20px;
+    padding: 22px 22px 20px;
+    min-height: 288px;
+  }
+  .tool-detail .insp-title { font-family: ui-monospace, "SF Mono", Menlo, Consolas, "PingFang SC", monospace; font-size: 19px; }
+  .forbidden {
+    margin-top: 22px;
+    padding-top: 20px;
+    border-top: 1px solid #f0f0f3;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .forbidden-title { font-size: 13.5px; font-weight: 600; color: var(--muted); margin-right: 4px; }
+  .forbid-pill {
+    display: inline-flex; align-items: center; gap: 5px;
+    font-size: 13px; color: #8e8e93;
+    padding: 5px 11px;
+    border-radius: 999px;
+    background: #f5f5f7;
+    border: 1px solid #ececf0;
+  }
+  .forbid-pill::before { content: "×"; font-weight: 600; color: #aeaeb2; }
+
+  /* ---------- 4 Destinations ---------- */
+  .dest-tabs {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 10px;
+    margin-bottom: 22px;
+  }
+  .dest-tab {
+    appearance: none;
+    text-align: left;
+    font-family: inherit;
+    color: inherit;
+    cursor: pointer;
+    background: #fff;
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    padding: 16px 16px 15px;
+    transition: all .22s ease;
+  }
+  .dest-tab:hover { transform: translateY(-1px); box-shadow: 0 8px 20px rgba(15, 23, 42, 0.06); }
+  .dest-tab.is-active { border-color: var(--blue); box-shadow: 0 0 0 3px var(--blue-soft); }
+  .dest-kicker {
+    display: inline-flex; align-items: center; gap: 6px;
+    font-size: 11px; font-weight: 600; letter-spacing: 0.1em;
+    color: var(--faint); text-transform: uppercase;
+  }
+  .dest-kicker .dot { width: 7px; height: 7px; border-radius: 50%; }
+  .dest-name { margin-top: 7px; font-size: 17px; font-weight: 650; letter-spacing: -0.01em; }
+  .dest-brief { margin-top: 3px; font-size: 13px; color: var(--muted); line-height: 1.45; }
+
+  .dest-detail {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 36px;
+    background: #fafafc;
+    border: 1px solid #ececf1;
+    border-radius: 20px;
+    padding: 26px 28px;
+  }
+  .dest-block + .dest-block { margin-top: 20px; }
+  .dest-block h4 {
+    margin: 0 0 6px;
+    font-size: 12px; font-weight: 600; letter-spacing: 0.08em; color: var(--faint);
+  }
+  .dest-block p { margin: 0; font-size: 15px; line-height: 1.68; color: #3a3a3c; }
+  .dest-example {
+    padding: 13px 16px;
+    border-radius: 12px;
+    background: #fff;
+    border: 1px solid var(--line);
+    font-size: 14.5px;
+    line-height: 1.65;
+    color: #3a3a3c;
+  }
+  .dest-path-title { margin: 0 0 14px; font-size: 12px; font-weight: 600; letter-spacing: 0.08em; color: var(--faint); }
+  .path-steps { display: grid; gap: 0; }
+  .path-step {
+    position: relative;
+    padding: 0 0 18px 34px;
+    font-size: 14.5px;
+    line-height: 1.5;
+    color: #3a3a3c;
+  }
+  .path-step:last-child { padding-bottom: 0; }
+  .path-step .path-num {
+    position: absolute; left: 0; top: 0;
+    width: 23px; height: 23px; border-radius: 50%;
+    background: #fff;
+    border: 1px solid var(--line-strong);
+    display: inline-flex; align-items: center; justify-content: center;
+    font-size: 11.5px; font-weight: 600; color: var(--muted);
+  }
+  .path-step:not(:last-child)::after {
+    content: "";
+    position: absolute; left: 11px; top: 25px; bottom: 2px;
+    width: 1px; background: #d9d9de;
+  }
+  .dest-badge {
+    display: inline-block;
+    margin-top: 16px;
+    font-size: 12.5px; font-weight: 500;
+    padding: 5px 12px;
+    border-radius: 999px;
+    background: #fff;
+    border: 1px solid var(--line);
+    color: var(--muted);
+  }
+
+  /* ---------- Pillars ---------- */
+  .pillars {
+    max-width: 1080px;
+    margin: 92px auto 0;
+    padding: 0 20px 160px;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 18px;
+  }
+  .pillar {
+    background: rgba(255, 255, 255, 0.72);
+    border: 1px solid #e8e8ed;
+    border-radius: 24px;
+    padding: 28px 26px 26px;
+  }
+  .pillar .num {
+    font-size: 12.5px; font-weight: 600; letter-spacing: 0.12em; color: var(--blue);
+  }
+  .pillar h3 {
+    margin: 11px 0 9px;
+    font-size: 21px; font-weight: 650; letter-spacing: -0.01em;
+  }
+  .pillar p {
+    margin: 0;
+    font-size: 15px; line-height: 1.68; color: var(--muted);
+  }
+
+  footer {
+    max-width: 1080px;
+    margin: 48px auto 0;
+    padding: 0 20px 64px;
+    font-size: 13px;
+    line-height: 1.6;
+    color: var(--faint);
+    text-align: center;
+  }
+
+
+  /* ---------- Motion & scroll reveal ---------- */
+  @keyframes heroIn {
+    from { opacity: 0; transform: translateY(16px); }
+    to { opacity: 1; transform: none; }
+  }
+  .hero .eyebrow { animation: heroIn .8s cubic-bezier(.2, .7, .2, 1) both; }
+  .hero h1 { animation: heroIn .9s cubic-bezier(.2, .7, .2, 1) .08s both; }
+  .hero .lede { animation: heroIn .9s cubic-bezier(.2, .7, .2, 1) .18s both; }
+
+  .reveal-ready .reveal {
+    opacity: 0; transform: translateY(22px);
+    transition: opacity .8s cubic-bezier(.2, .7, .2, 1), transform .8s cubic-bezier(.2, .7, .2, 1);
+  }
+  .reveal-ready .reveal.is-in { opacity: 1; transform: none; }
+
+  .pillar { transition: box-shadow .4s ease, border-color .4s ease; }
+  .pillar:hover { box-shadow: 0 18px 40px rgba(15, 23, 42, .07); border-color: #dcdce3; }
+  .segmented button:active, .life-steps button:active { transform: scale(.97); }
+  .chip:active, .step:active { transform: translateY(0) scale(.985); }
+
+  /* ---------- Reading nav (TOC + progress) ---------- */
+  html { scroll-behavior: smooth; }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    .hero .eyebrow, .hero h1, .hero .lede { animation: none; }
+    .reveal-ready .reveal { opacity: 1; transform: none; transition: none; }
+    .flow { display: none; }
+  }
+
+  .progress {
+    position: fixed; top: 0; left: 0; right: 0; height: 2px; z-index: 300;
+    background: transparent; pointer-events: none;
+  }
+  .progress i {
+    display: block; height: 100%; width: 0;
+    background: linear-gradient(90deg, #0071e3, #5e5ce6);
+    border-radius: 0 2px 2px 0;
+  }
+
+  .toc {
+    position: fixed; top: 50%; left: 16px; transform: translateY(-50%);
+    width: 190px; z-index: 200; display: none;
+  }
+  .toc-inner { position: relative; padding-left: 14px; }
+  .toc-rail {
+    position: absolute; left: 0; top: 10px; bottom: 10px; width: 2px;
+    background: #e5e5ea; border-radius: 2px; overflow: hidden;
+  }
+  .toc-fill { position: absolute; left: 0; top: 0; width: 100%; background: #0071e3; border-radius: 2px; }
+  .toc-title {
+    font-size: 12px; font-weight: 600; letter-spacing: 0.1em; color: var(--faint);
+    padding: 0 0 8px 2px;
+  }
+  .toc-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 1px; }
+  .toc-link {
+    display: flex; align-items: baseline; gap: 8px; text-decoration: none;
+    padding: 5px 6px 5px 2px; border-radius: 7px; color: var(--muted);
+    font-size: 13px; line-height: 1.45; transition: color .2s ease, background .2s ease;
+  }
+  .toc-link:hover { color: var(--text); }
+  .toc-link .n {
+    flex: none; width: 16px; font: 500 11px ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    color: #b0b0b8; font-variant-numeric: tabular-nums; transition: color .2s ease;
+  }
+  .toc-link .t { min-width: 0; }
+  .toc-link.is-active { color: var(--text); font-weight: 600; }
+  .toc-link.is-active .n { color: var(--blue); }
+  .toc-link.is-done { color: var(--faint); }
+  .toc-count {
+    margin-top: 10px; padding: 8px 2px 0; border-top: 1px solid var(--line);
+    display: flex; align-items: baseline; justify-content: space-between; gap: 8px;
+    font-size: 12px; color: var(--faint);
+  }
+  .toc-count b { font: 600 12px ui-monospace, "SF Mono", Menlo, Consolas, monospace; color: var(--muted); }
+
+  /* mobile pill bar */
+  .mobnav {
+    position: fixed; top: 10px; left: 50%; transform: translateX(-50%); z-index: 210;
+    display: none; align-items: center; gap: 6px; max-width: calc(100vw - 24px);
+    background: rgba(255, 255, 255, .82); -webkit-backdrop-filter: saturate(180%) blur(16px);
+    backdrop-filter: saturate(180%) blur(16px);
+    border: 1px solid rgba(0, 0, 0, .07); border-radius: 999px; padding: 4px;
+    box-shadow: 0 8px 24px rgba(15, 23, 42, .08);
+  }
+  .mobnav-cur {
+    display: inline-flex; align-items: center; gap: 7px; padding: 6px 12px 6px 12px;
+    font-size: 13px; font-weight: 600; color: var(--text); white-space: nowrap;
+  }
+  .mobnav-cur i { width: 6px; height: 6px; border-radius: 50%; background: var(--blue); flex: none; }
+  .mobnav-cur span { overflow: hidden; text-overflow: ellipsis; max-width: 46vw; }
+  .mobnav-pct {
+    font: 600 12px ui-monospace, "SF Mono", Menlo, Consolas, monospace; color: var(--muted);
+    padding: 4px 9px; background: #f2f2f5; border-radius: 999px; flex: none;
+  }
+  .mobnav-btn {
+    appearance: none; border: 0; background: transparent; cursor: pointer; color: var(--muted);
+    width: 30px; height: 30px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; flex: none;
+  }
+  .mobnav-btn:hover { background: #f0f0f3; color: var(--text); }
+  .mobnav-sheet {
+    position: fixed; top: 64px; left: 50%; transform: translateX(-50%); width: min(340px, calc(100vw - 24px));
+    z-index: 215; background: #fff; border: 1px solid var(--line); border-radius: 20px;
+    box-shadow: 0 24px 60px rgba(15, 23, 42, .16); padding: 10px; display: none;
+  }
+  .mobnav-sheet.is-open { display: block; }
+  .mobnav-sheet a {
+    display: flex; align-items: baseline; gap: 10px; padding: 9px 10px; border-radius: 12px;
+    text-decoration: none; color: var(--muted); font-size: 14px;
+  }
+  .mobnav-sheet a .n { font: 500 12px ui-monospace, "SF Mono", Menlo, Consolas, monospace; color: #b0b0b8; width: 16px; flex: none; }
+  .mobnav-sheet a.is-active { background: #f0f6ff; color: var(--text); font-weight: 600; }
+  .mobnav-sheet a.is-active .n { color: var(--blue); }
+
+  .explorer, .section, .pillars { scroll-margin-top: 72px; }
+  @media (min-width: 1580px) {
+    /* 内容列最宽 1080px；目录贴在内容列左侧，随窗口一起居中 */
+    .toc { display: block; left: max(16px, calc(50% - 746px)); }
+  }
+  @media (max-width: 1579px) {
+    .mobnav { display: inline-flex; }
+    .hero { padding-top: 84px; }
+  }
+  @media (max-width: 820px) {
+    .hero { padding-top: 76px; }
+    .mobnav-sheet { top: 58px; }
+  }
+
+  @media (max-width: 1180px) {
+    .narration { text-align: left; }
+  }
+  @media (max-width: 980px) {
+    .session-grid, .tools-layout, .dest-detail { grid-template-columns: 1fr; }
+    .dest-tabs { grid-template-columns: repeat(2, 1fr); }
+    .tools-layout .tool-detail { min-height: 0; }
+  }
+  @media (max-width: 820px) {
+    .pillars { grid-template-columns: 1fr; }
+    .explorer-shell, .panel { padding: 18px; border-radius: 24px; }
+    .hero { padding-top: 52px; }
+    .lane { flex-direction: column; align-items: stretch; gap: 8px; }
+    .lane-label { flex: none; }
+    .attr-row { grid-template-columns: 1fr; gap: 3px; }
+  }
+</style>
+</head>
+<body>
+<div class="progress" aria-hidden="true"><i></i></div>
+
+<aside class="toc" id="toc" aria-label="页面目录">
+  <div class="toc-inner">
+    <div class="toc-rail"><div class="toc-fill" id="tocFill"></div></div>
+    <div class="toc-title">目录</div>
+    <ol class="toc-list" id="tocList"></ol>
+    <div class="toc-count"><span id="tocWhere">总览</span><b id="tocPct">0%</b></div>
+  </div>
+</aside>
+
+<nav class="mobnav" aria-label="页面目录">
+  <span class="mobnav-cur"><i></i><span id="mobCur">总览</span></span>
+  <span class="mobnav-pct" id="mobPct">0%</span>
+  <button type="button" class="mobnav-btn" id="mobToggle" aria-expanded="false" aria-controls="mobSheet" aria-label="目录">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h10"/></svg>
+  </button>
+</nav>
+<div class="mobnav-sheet" id="mobSheet"></div>
+
+
+<header class="hero">
+  <div class="eyebrow">DeepSleep · 架构总览</div>
+  <h1>会执行，<br>也会在<span class="grad">空闲时学习</span>。</h1>
+  <p class="lede">本地长任务 AI Agent。一个执行内核，两种工作状态，一套知识体系。</p>
+</header>
+
+<main>
+  <!-- ============ 总览 ============ -->
+  <section class="explorer">
+    <div class="explorer-shell">
+      <div class="explorer-top">
+        <div class="segmented" role="tablist" aria-label="架构路径">
+          <button type="button" data-mode="overview" class="is-active">总览</button>
+          <button type="button" data-mode="awake">Awake 路径</button>
+          <button type="button" data-mode="sleep">Sleep 路径</button>
+        </div>
+        <p class="narration" id="narration">一个执行内核，两种工作状态，一套知识体系。点击任意组件查看详情。</p>
+      </div>
+
+      <div class="explorer-body">
+        <div class="stage-scroll">
+          <div class="stage" id="stage">
+            <svg class="edges" viewBox="0 0 860 752" aria-hidden="true">
+              <defs>
+                <marker id="arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M0,0 L10,5 L0,10 z" fill="#c9c9ce"/>
+                </marker>
+                <marker id="arrowActive" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M0,0 L10,5 L0,10 z" fill="#0071e3"/>
+                </marker>
+              </defs>
+
+              <path class="edge" data-edge="entry-host" d="M430 40 V75"/>
+              <path class="edge" data-edge="host-awake" d="M237.5 122 V169"/>
+              <path class="edge" data-edge="host-sleep" d="M622.5 122 V169"/>
+              <path class="edge" data-edge="awake-core" d="M237.5 328 V393"/>
+              <path class="edge" data-edge="sleep-core" d="M622.5 328 V393"/>
+              <path class="edge" data-edge="sleep-k1" d="M800 250 H826 Q838 250 838 262 V550 Q838 562 826 562 H745 Q733 562 733 574 V601"/>
+              <path class="edge" data-edge="k1-k2" d="M643 646 H625"/>
+              <path class="edge" data-edge="k2-k3" d="M441 646 H423"/>
+              <path class="edge" data-edge="k3-k4" d="M239 646 H221"/>
+              <path class="edge" data-edge="k4-awake" d="M37 646 H28 Q16 646 16 634 V262 Q16 250 28 250 H56"/>
+
+              <text class="edge-label" x="246" y="151">有任务</text>
+              <text class="edge-label" x="632" y="151">空闲且有待办</text>
+              <text class="edge-label" x="808" y="242">只读调查</text>
+              <text class="edge-label accent" x="2" y="744">↑ 正式知识按范围注入后续 Awake 任务</text>
+              <g class="flows" id="edgeFlows" aria-hidden="true"></g>
+            </svg>
+
+            <div class="node entry" data-id="entry" tabindex="0" role="button" aria-label="统一入口">
+              <span class="item"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg>桌面工作台</span>
+              <span class="sep">·</span>
+              <span class="item"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 17l6-5-6-5M12 19h8"/></svg>CLI / RPC</span>
+              <span class="sep">·</span>
+              <span class="item"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>自动化触发</span>
+            </div>
+
+            <div class="node host" data-id="host" tabindex="0" role="button" aria-label="Host 活动协调">
+              <span class="host-title">Host · 活动协调</span>
+              <span class="host-sub">前台优先 · 空闲即休眠 · 可抢占可恢复</span>
+            </div>
+
+            <div class="node session awake" data-id="awake" tabindex="0" role="button" aria-label="Awake 前台执行">
+              <div class="card-head">
+                <span class="icon-badge">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+                </span>
+                <div>
+                  <div class="card-title">Awake · 前台执行</div>
+                  <div class="card-sub">用户任务 · 恢复 · 自动化</div>
+                </div>
+              </div>
+              <ul>
+                <li>多模型对话与多步工具执行</li>
+                <li>审批 · 沙箱 · MCP · 电脑操作</li>
+                <li>完整记录每一次执行</li>
+              </ul>
+            </div>
+
+            <div class="node session sleep" data-id="sleep" tabindex="0" role="button" aria-label="Sleep 后台学习">
+              <div class="card-head">
+                <span class="icon-badge">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+                </span>
+                <div>
+                  <div class="card-title">Sleep · 后台学习</div>
+                  <div class="card-sub">空闲时学习，来任务立即让路</div>
+                </div>
+              </div>
+              <ul>
+                <li>回放经历，按问题展开只读调查</li>
+                <li>最多 8 项只读能力，无写入、无外发</li>
+                <li>只提交学习结果，不直接改知识</li>
+              </ul>
+            </div>
+
+            <div class="node core" data-id="core" tabindex="0" role="button" aria-label="共享执行内核">
+              <div class="core-head">
+                <span class="core-title">共享执行内核 AgentRuntime</span>
+                <span class="core-note">一套循环 · 按会话注入能力</span>
+              </div>
+              <div class="chips">
+                <button type="button" class="chip" data-id="context">
+                  <div class="chip-title">上下文引擎</div>
+                  <div class="chip-sub">压缩 · 证据高亮</div>
+                </button>
+                <button type="button" class="chip" data-id="model">
+                  <div class="chip-title">模型客户端</div>
+                  <div class="chip-sub">流式 · 重试 · 用量</div>
+                </button>
+                <button type="button" class="chip" data-id="toolset">
+                  <div class="chip-title">会话 Toolset</div>
+                  <div class="chip-sub">按会话显式授权</div>
+                </button>
+                <button type="button" class="chip" data-id="loop">
+                  <div class="chip-title">循环推进</div>
+                  <div class="chip-sub">预算 · 取消 · 检查点</div>
+                </button>
+              </div>
+            </div>
+
+            <div class="node knowledge" data-id="knowledge" tabindex="0" role="button" aria-label="一套知识体系">
+              <div class="knowledge-head">
+                <span class="knowledge-title"><span class="dot"></span>一套知识体系</span>
+                <span class="knowledge-note">从经历到可复用的知识</span>
+              </div>
+              <button type="button" class="step" data-id="k1" style="left:643px;">
+                <span class="step-kicker"><span class="dot" style="background:#94a3b8"></span>STEP 1</span>
+                <div class="step-title">经历与证据</div>
+                <div class="step-sub">授权事实 · 项目文件</div>
+              </button>
+              <button type="button" class="step" data-id="k2" style="left:441px;">
+                <span class="step-kicker"><span class="dot" style="background:#8b5cf6"></span>STEP 2</span>
+                <div class="step-title">学习结果</div>
+                <div class="step-sub">证据 · 反证 · 适用范围</div>
+              </button>
+              <button type="button" class="step" data-id="k3" style="left:239px;">
+                <span class="step-kicker"><span class="dot" style="background:#3b82f6"></span>STEP 3</span>
+                <div class="step-title">核验 · 审核 · RSI</div>
+                <div class="step-sub">单一出口 · 四种去向</div>
+              </button>
+              <button type="button" class="step official" data-id="k4" style="left:37px;">
+                <span class="step-kicker"><span class="dot" style="background:#f59e0b"></span>STEP 4</span>
+                <div class="step-title">正式知识</div>
+                <div class="step-sub">Memory · Wiki · Skill</div>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+
+  <!-- ============ 模块 A：上下文引擎（含 Query-aware Highlight 放大镜） ============ -->
+  <section class="section" id="context-engine">
+    <div class="section-head">
+      <div class="section-eyebrow">执行内核 · 上下文</div>
+      <h2 class="section-title">预算是一只量筒：装得下，才发给模型。</h2>
+      <p class="section-sub">数据库保留完整消息与工具结果；每一步调用模型前，上下文引擎按 32,000 tokens 重新装填——超了就压缩、摘要，或按问题只保留证据窗口。</p>
+    </div>
+    <div class="panel">
+      <div class="life-steps ctx-steps" role="tablist" aria-label="上下文构造步骤">
+        <button type="button" data-ctx="0" class="is-active">1 · 原文超预算</button>
+        <button type="button" data-ctx="1">2 · 压缩工具结果</button>
+        <button type="button" data-ctx="2">3 · 摘要早期历史</button>
+        <button type="button" data-ctx="3">4 · 按问题选证据</button>
+        <button type="button" data-ctx="4">5 · 保存请求快照</button>
+      </div>
+
+      <div class="ctx-readout">
+        <div class="used">
+          <span class="used-label">已装填</span>
+          <span class="used-value" id="ctxUsed">45,800</span>
+          <span class="used-unit">tokens</span>
+        </div>
+        <div class="readout-right">
+          <span>容量 32,000 tokens</span>
+          <span class="status-pill is-over" id="ctxStatus">超出 13,800</span>
+        </div>
+      </div>
+
+      <div class="ctx-visual">
+        <div class="tube-card">
+          <div class="tube-stage">
+            <div class="tube-body"></div>
+            <div class="tube-stack" id="tubeStack"></div>
+            <div class="tube-axis" aria-hidden="true">
+              <span style="bottom:0%">0</span>
+              <span style="bottom:25%">8k</span>
+              <span style="bottom:50%">16k</span>
+              <span style="bottom:75%">24k</span>
+              <span style="bottom:100%">32k</span>
+            </div>
+          </div>
+          <div class="tube-caption">模型输入预算 · 每一步重新装填</div>
+        </div>
+
+        <div class="ctx-legend-card">
+          <div class="legend-head">
+            <span>这一轮装进了什么</span>
+            <span class="legend-total" id="legendTotal">总计 45,800 tokens</span>
+          </div>
+          <div class="legend-list" id="ctxLegend"></div>
+          <div class="mag-hint">点「工具结果」旁的放大镜，查看它内部如何用 Query-aware Highlight 按问题挑选证据。</div>
+        </div>
+      </div>
+
+      <p class="ctx-note" id="ctxNote">原文是完整历史；在发给模型之前，引擎会先按预算检查这一次装填是否超限。</p>
+
+      <div class="ctx-magnifier" id="ctxMagnifier" hidden>
+        <div class="mag-head">
+          <div class="mag-title">
+            <span class="mag-badge">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/><path d="M11 8v6M8 11h6"/></svg>
+            </span>
+            放大镜 · Query-aware Highlight
+          </div>
+          <span class="mag-sub">工具结果太长、模型装不下时，按当前问题从原文里挑出证据。同一份日志，问题不同，选中的行就不同。</span>
+        </div>
+        <div class="segmented hl-questions" role="tablist" aria-label="选择问题">
+          <button type="button" data-q="0" class="is-active">为什么最后失败？</button>
+          <button type="button" data-q="1">输入用了多少 token？</button>
+          <button type="button" data-q="2">运行期间超时了几次？</button>
+        </div>
+        <div class="ev-grid">
+          <div class="ev-card">
+            <div class="ev-card-head">
+              <span class="ev-card-title">完整工具结果</span>
+              <span class="ev-card-meta">数据库原文 · 24,000 tokens · 节选 10 行</span>
+            </div>
+            <div class="mag-log" id="magSrc"></div>
+            <div class="ev-legend" id="evLegend"></div>
+            <div class="ev-foot">原文和行号都留在数据库，未选中的行不会被删除，可按行号回读。</div>
+          </div>
+          <div class="ev-arrow" aria-hidden="true">
+            <span class="ev-arrow-circle">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M13 6l6 6-6 6"/></svg>
+            </span>
+            <span class="ev-arrow-label">按问题<br>挑选</span>
+          </div>
+          <div class="ev-card ev-card-out">
+            <div class="ev-card-head">
+              <span class="ev-card-title">发给模型的证据窗口</span>
+              <span class="ev-card-meta" id="evOutMeta">6,800 tokens</span>
+            </div>
+            <div class="mag-log" id="magOut"></div>
+            <div class="ev-concl">
+              <div class="ev-concl-label">读出的结论</div>
+              <p id="evConcl"></p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 模块 A2：工具渐进式披露 ============ -->
+  <section class="section" id="tool-catalog">
+    <div class="section-head">
+      <div class="section-eyebrow">执行内核 · 工具</div>
+      <h2 class="section-title">工具抽屉：先查，再展开。</h2>
+      <p class="section-sub">默认只暴露 11 个核心工具；其余先调用 <code>tool_catalog</code> 查找，下一轮请求才带着完整定义出现。</p>
+    </div>
+    <div class="panel">
+      <div class="td-flow">
+        <div class="td-card">
+          <div class="td-kicker">第 1 轮 · 模型请求</div>
+          <div class="td-count"><b>11</b><span>个工具定义</span></div>
+          <p class="td-sub">只有核心工具</p>
+          <div class="td-label">核心工具 <em>11 个</em></div>
+          <div class="td-chips is-list" id="tdCore"></div>
+          <div class="td-hidden">
+            <b>其余 27 个工具在目录里</b>
+            <span>不在本轮请求中，模型看不到</span>
+          </div>
+          <div class="td-foot">模型想用记忆、Wiki、自动化等能力，得先调用 <code>tool_catalog</code>。</div>
+        </div>
+
+        <div class="td-link">
+          <div class="td-link-chip"><b>tool_catalog</b><br><span id="tdLinkQuery">query="memory"</span></div>
+          <svg width="100" height="44" viewBox="0 0 100 44" aria-hidden="true">
+            <line x1="2" y1="22" x2="80" y2="22" stroke="#b9d9f7" stroke-width="2.5" stroke-linecap="round"/>
+            <path d="M78 14 L96 22 L78 30 Z" fill="#7fb6f5"/>
+            <circle r="3.5" fill="#0071e3">
+              <animateMotion dur="1.8s" repeatCount="indefinite" path="M4 22 H78"/>
+              <animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.12;0.85;1" dur="1.8s" repeatCount="indefinite"/>
+            </circle>
+          </svg>
+          <div class="td-link-note">模型发起调用</div>
+        </div>
+
+        <div class="td-card">
+          <div class="td-kicker">后端 · 工具目录</div>
+          <div class="td-count"><b>27</b><span>个可选工具</span></div>
+          <p class="td-sub">内置可选工具（MCP 与电脑工具也走同一目录）</p>
+          <div class="td-search">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+            <code id="tdQueryCode">query = "memory"</code>
+            <span class="td-hit" id="tdHit">命中 8 个</span>
+          </div>
+          <div class="td-chips is-grid" id="tdOpt"></div>
+          <div class="td-qs" id="tdQs">
+            <span>换个查询</span>
+            <button type="button" class="td-q is-active" data-q="memory">memory</button>
+            <button type="button" class="td-q" data-q="wiki">wiki</button>
+            <button type="button" class="td-q" data-q="automation">automation</button>
+            <button type="button" class="td-q" data-q="skill">skill</button>
+          </div>
+          <div class="td-foot">只按工具名称和描述做子串匹配，最多取前 8 个；命中的工具写入本次 Run 的激活集合。</div>
+        </div>
+
+        <div class="td-link">
+          <div class="td-link-chip"><span id="tdLinkHit">命中 8 个</span></div>
+          <svg width="108" height="150" viewBox="0 0 108 150" aria-hidden="true">
+            <g fill="none" stroke="#9ccbf7" stroke-width="1.6" stroke-linecap="round">
+              <path d="M2 14 C 42 14, 48 75, 78 75"/>
+              <path d="M2 44 C 40 44, 50 75, 78 75"/>
+              <path d="M2 75 L 78 75"/>
+              <path d="M2 106 C 40 106, 50 75, 78 75"/>
+              <path d="M2 136 C 42 136, 48 75, 78 75"/>
+            </g>
+            <path d="M76 65 L102 75 L76 85 Z" fill="#7fb6f5"/>
+            <g fill="#0071e3">
+              <circle r="3"><animateMotion dur="2.2s" begin="0s" repeatCount="indefinite" path="M2 14 C 42 14, 48 75, 78 75"/></circle>
+              <circle r="3"><animateMotion dur="2.2s" begin="0.44s" repeatCount="indefinite" path="M2 44 C 40 44, 50 75, 78 75"/></circle>
+              <circle r="3"><animateMotion dur="2.2s" begin="0.88s" repeatCount="indefinite" path="M2 75 L 78 75"/></circle>
+              <circle r="3"><animateMotion dur="2.2s" begin="1.32s" repeatCount="indefinite" path="M2 106 C 40 106, 50 75, 78 75"/></circle>
+              <circle r="3"><animateMotion dur="2.2s" begin="1.76s" repeatCount="indefinite" path="M2 136 C 42 136, 48 75, 78 75"/></circle>
+            </g>
+          </svg>
+          <div class="td-link-note">下一轮才生效</div>
+        </div>
+
+        <div class="td-card is-next">
+          <div class="td-kicker">第 2 轮 · 模型请求</div>
+          <div class="td-count"><b id="tdNextCount">19</b><span>个工具定义</span></div>
+          <p class="td-sub">11 个核心工具 ＋ <span id="tdNextNew">8</span> 个新激活</p>
+          <div class="td-label">新激活 · 带完整参数定义 <em>本轮可调用</em></div>
+          <div class="td-chips is-list" id="tdNew"></div>
+          <div class="td-kept">＋ 第 1 轮的 11 个核心工具仍在请求里</div>
+          <div class="td-foot" id="tdNextFoot"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 模块 A3：权限、审批与沙箱 ============ -->
+  <section class="section" id="permissions">
+    <div class="section-head">
+      <div class="section-eyebrow">执行内核 · 安全边界</div>
+      <h2 class="section-title">想动手，先过三道门。</h2>
+      <p class="section-sub">默认拒绝：先看权限规则，需要时由人批准，最后交给沙箱执行；做不到隔离就不启动。</p>
+    </div>
+    <div class="panel">
+      <div class="gp-cases" id="gpCases" role="tablist" aria-label="选择调用场景"></div>
+
+      <div class="gp-callbar">
+        <div class="gp-callbar-main">
+          <span class="gp-callbar-label">模型发起的调用</span>
+          <span class="gp-callbar-tool" id="gpCallTool"></span>
+          <span class="gp-callbar-args" id="gpCallArgs"></span>
+        </div>
+        <span class="gp-callbar-note" id="gpCallNote"></span>
+      </div>
+
+      <div class="gp-flow">
+        <div class="gp-card">
+          <div class="gp-kicker"><span class="gp-step">1</span>权限规则</div>
+          <div class="gp-verdict">
+            <span class="gp-verdict-main" id="gpRuleMain"></span>
+            <span class="gp-pill" id="gpRulePill"></span>
+          </div>
+          <p class="gp-desc" id="gpRuleText"></p>
+          <div class="gp-scope-block">
+            <div class="gp-scope-label">规则范围 <em>越窄越优先</em></div>
+            <div class="gp-ladder" id="gpLadder"></div>
+          </div>
+          <div class="gp-hint">规则绑定「工具 + 精确参数」，改一个字就要重新判断。</div>
+        </div>
+
+        <div class="gp-arrow" aria-hidden="true">
+          <span class="gp-arrow-circle"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M13 6l6 6-6 6"/></svg></span>
+          <span class="gp-arrow-label">问人</span>
+        </div>
+
+        <div class="gp-card">
+          <div class="gp-kicker"><span class="gp-step">2</span>人工审批</div>
+          <div id="gpApproval"></div>
+          <div class="gp-card-foot" id="gpApprovalFoot"></div>
+        </div>
+
+        <div class="gp-arrow" aria-hidden="true">
+          <span class="gp-arrow-circle"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M13 6l6 6-6 6"/></svg></span>
+          <span class="gp-arrow-label">进沙箱</span>
+        </div>
+
+        <div class="gp-card">
+          <div class="gp-kicker"><span class="gp-step">3</span>沙箱执行</div>
+          <div class="gp-checks" id="gpChecks"></div>
+          <div class="gp-outcome" id="gpOutcome">
+            <span class="gp-outcome-label" id="gpOutcomeLabel"></span>
+            <span class="gp-outcome-detail" id="gpOutcomeDetail"></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="gp-notes">
+        <div class="gp-note">
+          <b>谁会触发审批</b>
+          <span>write_file · shell · 非 GET/HEAD 的 http_request · computer_*（observe 除外）· 需人工确认的 MCP · memory / automation 持久化操作。</span>
+        </div>
+        <div class="gp-note">
+          <b>审批会失效</b>
+          <span>等待 600 秒超时 → timed_out，不执行也不生成规则；Run 取消、中断或 Host 重启 → pending 自动取消。</span>
+        </div>
+      </div>
+
+      <div class="sb-panel">
+        <div class="sb-head">
+          <span class="sb-title">沙箱：子进程只能待在围栏里</span>
+          <span class="sb-sub">shell 与 MCP 共用同一个入口，先检查，再启动</span>
+        </div>
+
+        <div class="sb-boundary">
+          <span class="sb-boundary-tag">沙箱边界</span>
+          <div class="sb-workspace">
+            <div class="sb-workspace-head">工作区 workspace <em>唯一可写区域</em></div>
+            <div class="sb-proc">
+              <span class="sb-proc-icon">▶</span>
+              <div class="sb-proc-text">
+                <b>shell / MCP 子进程</b>
+                <span>cwd 锁定在 workspace 内 · 到点强杀</span>
+              </div>
+            </div>
+          </div>
+          <div class="sb-inside-rules">
+            <div class="sb-in-rule"><span class="ic">✓</span><div><b>环境变量</b><span class="sb-in-desc">只继承 PATH、HOME、TEMP 等白名单项</span></div></div>
+            <div class="sb-in-rule"><span class="ic">✓</span><div><b>网络</b><span class="sb-in-desc">allowed / denied 由策略决定</span></div></div>
+            <div class="sb-in-rule"><span class="ic">✓</span><div><b>文件系统</b><span class="sb-in-desc">workspace 可写 · 系统目录只读</span></div></div>
+          </div>
+        </div>
+
+        <div class="sb-outside">
+          <span class="sb-outside-label">挡在边界外</span>
+          <span class="sb-out-pill"><i>✕</i>宿主目录与凭据</span>
+          <span class="sb-out-pill"><i>✕</i>../ 越界路径与符号链接</span>
+          <span class="sb-out-pill"><i>✕</i>自定义域名白名单（未实现）</span>
+        </div>
+
+        <div class="sb-fail">
+          <span class="sb-fail-ic">!</span>
+          <div class="sb-fail-text">
+            <b>做不到隔离，就不启动。</b>
+            <span>要求沙箱但平台没有实现时，进程根本不启动，不会静默降级成无沙箱执行。macOS 用 sandbox-exec（Seatbelt）；其他平台当前没有可用实现。文件工具的路径检查也只是 Python 层边界，不是 OS 沙箱。</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 模块 A4：记忆系统 ============ -->
+  <section class="section" id="memory">
+    <div class="section-head">
+      <div class="section-eyebrow">长期记忆 · Memory</div>
+      <h2 class="section-title">先过审，再记住。</h2>
+      <p class="section-sub">一句偏好，从对话走进下一次对话，要走完这四步。</p>
+    </div>
+    <div class="panel">
+      <div class="mf-flow" id="mfFlow">
+        <div class="mf-stage is-active" data-stage="1" tabindex="0" role="button" aria-pressed="true">
+          <div class="mf-head"><span class="mf-no">1</span><span class="mf-title">说出偏好</span></div>
+          <div class="mf-scene">
+            <div class="mf-chat">
+              <div class="mf-bub is-user">以后周报都按这个格式写：本周完成、进行中、风险、下周计划。</div>
+              <div class="mf-bub is-ai">好的，以后都按这四段写。</div>
+            </div>
+          </div>
+          <div class="mf-cap">对话里出现稳定的偏好</div>
+        </div>
+        <div class="mf-link" aria-hidden="true"><svg width="40" height="24" viewBox="0 0 40 24" fill="none"><path d="M5 12h27" stroke="#c7c7cc" stroke-width="1.6" stroke-linecap="round"/><path d="M28 7l6 5-6 5" stroke="#c7c7cc" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><circle r="2.6" fill="#0071e3"><animateMotion dur="2.2s" repeatCount="indefinite" path="M5 12H31"/></circle></svg></div>
+        <div class="mf-stage" data-stage="2" tabindex="0" role="button" aria-pressed="false">
+          <div class="mf-head"><span class="mf-no">2</span><span class="mf-title">写成候选</span></div>
+          <div class="mf-scene">
+            <div class="mf-card">
+              <div class="mf-card-top"><span class="mf-card-title">周报格式</span><span class="mf-badge is-cand">候选</span></div>
+              <div class="mf-card-line">四段：本周完成、进行中、风险、下周计划</div>
+              <div class="mf-card-lock">未生效 · 不进上下文</div>
+            </div>
+          </div>
+          <div class="mf-cap">新记忆一律先是候选</div>
+        </div>
+        <div class="mf-link" aria-hidden="true"><svg width="40" height="24" viewBox="0 0 40 24" fill="none"><path d="M5 12h27" stroke="#c7c7cc" stroke-width="1.6" stroke-linecap="round"/><path d="M28 7l6 5-6 5" stroke="#c7c7cc" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><circle r="2.6" fill="#0071e3"><animateMotion dur="2.2s" repeatCount="indefinite" path="M5 12H31"/></circle></svg></div>
+        <div class="mf-stage" data-stage="3" tabindex="0" role="button" aria-pressed="false">
+          <div class="mf-head"><span class="mf-no">3</span><span class="mf-title">人工审核</span></div>
+          <div class="mf-scene">
+            <div class="mf-review">
+              <div class="mf-check"><i>✓</i>相关性</div>
+              <div class="mf-check"><i>✓</i>来源</div>
+              <div class="mf-check"><i>✓</i>适用范围</div>
+              <div class="mf-check"><i>✓</i>无敏感信息</div>
+              <div class="mf-check"><i>✓</i>无提示注入</div>
+              <div class="mf-approve">批准 · 生效</div>
+            </div>
+          </div>
+          <div class="mf-cap">五项全过才生效；可疑内容隔离</div>
+        </div>
+        <div class="mf-link" aria-hidden="true"><svg width="40" height="24" viewBox="0 0 40 24" fill="none"><path d="M5 12h27" stroke="#c7c7cc" stroke-width="1.6" stroke-linecap="round"/><path d="M28 7l6 5-6 5" stroke="#c7c7cc" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><circle r="2.6" fill="#0071e3"><animateMotion dur="2.2s" repeatCount="indefinite" path="M5 12H31"/></circle></svg></div>
+        <div class="mf-stage" data-stage="4" tabindex="0" role="button" aria-pressed="false">
+          <div class="mf-head"><span class="mf-no">4</span><span class="mf-title">按需召回</span></div>
+          <div class="mf-scene">
+            <div class="mf-recall">
+              <div class="mf-q">帮我写这周的周报</div>
+              <div class="mf-sys">
+                <div class="mf-sys-label">系统提示词 · 记忆索引</div>
+                <div class="mf-sys-line"><b>周报格式</b> 四段：本周完成、进行中、风险、下周计划</div>
+              </div>
+              <div class="mf-out">
+                <div class="mf-out-row"><b>本周完成</b><i></i></div>
+                <div class="mf-out-row"><b>进行中</b><i></i></div>
+                <div class="mf-out-row"><b>风险</b><i></i></div>
+                <div class="mf-out-row"><b>下周计划</b><i></i></div>
+              </div>
+            </div>
+          </div>
+          <div class="mf-cap">下次问到，自动想起这个格式</div>
+        </div>
+      </div>
+
+      <div class="mem-sep"></div>
+
+      <div class="mem-layers-head">生效之后，记忆分两层进入上下文</div>
+      <div class="mem-layers">
+        <div class="mem-layer is-core">
+          <span class="mem-layer-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg></span>
+          <div class="mem-layer-body">
+            <div class="mem-layer-title">核心记忆 <code>CORE.md</code><span class="mem-tag is-core">每轮固定注入</span></div>
+            <div class="mem-layer-desc">不用检索，始终在系统提示词里，例如<b>「称呼：老陈」</b>。</div>
+          </div>
+        </div>
+        <div class="mem-layer is-index">
+          <span class="mem-layer-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg></span>
+          <div class="mem-layer-body">
+            <div class="mem-layer-title">长期记忆索引<span class="mem-tag is-index">按问题召回</span></div>
+            <div class="mem-layer-desc">按当前问题召回最多 5 条摘要，例如<b>「周报格式」</b>。</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="mem-foot">生效记忆上限 50 条；超出时保留分最低的先归档，归档后仍可查看。</div>
+    </div>
+  </section>
+
+  <!-- ============ 模块 1：工作状态 ============ -->
+  <section class="section" id="states">
+    <div class="section-head">
+      <div class="section-eyebrow">工作状态</div>
+      <h2 class="section-title">有空就学，来任务就停。</h2>
+      <p class="section-sub">Host 是唯一的活动裁判。Awake 拥有绝对优先权，Sleep 可抢占、可恢复、受预算约束。</p>
+    </div>
+    <div class="panel lifecycle" id="lifecycle" data-step="0">
+      <div class="life-head">
+        <div class="life-status" id="lifeStatus">
+          <span class="life-dot"></span>
+          <span id="lifeStatusText">休眠 · 暂无待办</span>
+        </div>
+        <div class="life-meta" id="lifeMeta">模型调用 0 次</div>
+      </div>
+      <div class="life-stage">
+        <div class="lane">
+          <div class="lane-label"><span class="dot green"></span>Awake · 前台</div>
+          <div class="lane-track">
+            <div class="lane-idle">没有用户任务</div>
+            <div class="lane-block">用户任务执行中 · 前台优先</div>
+          </div>
+        </div>
+        <div class="lane">
+          <div class="lane-label"><span class="dot indigo"></span>Sleep · 后台</div>
+          <div class="lane-track">
+            <div class="sleep-fill"></div>
+            <div class="lane-caption" id="sleepCaption">等待学习许可</div>
+          </div>
+        </div>
+      </div>
+      <div class="life-bottom">
+        <div class="life-steps" role="tablist" aria-label="工作状态演示">
+          <button type="button" data-step="0" class="is-active">1 · 空闲</button>
+          <button type="button" data-step="1">2 · 开始学习</button>
+          <button type="button" data-step="2">3 · 前台任务到达</button>
+          <button type="button" data-step="3">4 · 任务完成，继续学习</button>
+        </div>
+        <p class="life-note" id="lifeNote">业务空闲但没有可学习内容时保持静默，不发起模型请求。</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 模块 2：三种会话 ============ -->
+  <section class="section" id="sessions">
+    <div class="section-head">
+      <div class="section-eyebrow">共享内核</div>
+      <h2 class="section-title">一套内核，三种会话。</h2>
+      <p class="section-sub">Awake、Sleep 与 RSI 试验共用同一套执行循环；能力、记录和停止条件由会话注入。</p>
+    </div>
+    <div class="panel">
+      <div class="segmented session-tabs" role="tablist" aria-label="会话类型">
+        <button type="button" data-session="awake" class="is-active">Awake</button>
+        <button type="button" data-session="sleep">Sleep</button>
+        <button type="button" data-session="trial">Trial</button>
+      </div>
+      <div class="session-grid" id="sessionGrid"></div>
+    </div>
+  </section>
+
+  <!-- ============ 模块 3：只读工具空间 ============ -->
+  <section class="section" id="tools">
+    <div class="section-head">
+      <div class="section-eyebrow">权限边界</div>
+      <h2 class="section-title">能调查，不能替你做决定。</h2>
+      <p class="section-sub">Sleep 的工具空间由 Host 显式签发，最多 8 项只读能力；每次调用前重查许可、范围与参数。</p>
+    </div>
+    <div class="panel">
+      <div class="tools-layout">
+        <div class="tools-grid" id="toolsGrid"></div>
+        <aside class="tool-detail" id="toolDetail" aria-live="polite"></aside>
+      </div>
+      <div class="forbidden">
+        <span class="forbidden-title">明确不开放</span>
+        <span class="forbid-pill">Shell</span>
+        <span class="forbid-pill">写入文件</span>
+        <span class="forbid-pill">修改任务或配置</span>
+        <span class="forbid-pill">直接写正式知识</span>
+        <span class="forbid-pill">启动 RSI / 自动化</span>
+        <span class="forbid-pill">通用联网</span>
+        <span class="forbid-pill">实时桌面控制</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 模块 4：知识四种去向 ============ -->
+  <section class="section" id="destinations">
+    <div class="section-head">
+      <div class="section-eyebrow">知识去向</div>
+      <h2 class="section-title">一个出口，四种去向。</h2>
+      <p class="section-sub">Sleep 只提交结构化学习结果；真正的生效，由领域审核与独立试验决定。</p>
+    </div>
+    <div class="panel">
+      <div class="dest-tabs" id="destTabs" role="tablist" aria-label="知识去向"></div>
+      <div class="dest-detail" id="destDetail"></div>
+    </div>
+  </section>
+
+  <section class="pillars">
+    <div class="pillar">
+      <div class="num">01</div>
+      <h3>前台优先</h3>
+      <p>有任务立即执行，后台学习随时让路。抢占由 Host 统一裁决，不依赖后台主动礼让。</p>
+    </div>
+    <div class="pillar">
+      <div class="num">02</div>
+      <h3>只读调查</h3>
+      <p>Sleep 最多拥有 8 项只读能力，没有 Shell、写入和外发。它只提名知识，不执行用户工作。</p>
+    </div>
+    <div class="pillar">
+      <div class="num">03</div>
+      <h3>受控的知识</h3>
+      <p>一个结构化出口，四种去向。正式知识必须经过人工审核，或隔离的 RSI 试验与发布复核。</p>
+    </div>
+  </section>
+
+</main>
+
+<script>
+  /* ================= 总览 ================= */
+  const NODES = {
+    entry: {
+      kicker: "入口", dot: "#0071e3", title: "统一入口",
+      role: "桌面工作台、CLI / RPC 与自动化触发都在这里汇合，把任务交给 Host。",
+      rules: ["桌面、CLI 与自动化共用同一套业务入口", "业务操作统一经 Host 调度"]
+    },
+    host: {
+      kicker: "调度", dot: "#0071e3", title: "Host · 活动协调",
+      role: "登记真实业务、判断是否空闲，并决定此刻是 Awake 还是 Sleep；有任务时立即撤销 Sleep 的许可。",
+      rules: ["前台任务直接放行，不等待后台模型或 IO", "空闲且有待办才进入 Sleep，可抢占、可恢复"]
+    },
+    awake: {
+      kicker: "Awake", dot: "#34c759", title: "Awake · 前台执行",
+      role: "承载用户任务、任务恢复与自动化：多模型对话、多步工具执行，并把每一步完整记录下来。",
+      rules: ["按既有权限使用工作区、Shell、沙箱、MCP 与电脑操作", "执行记录进入统一事实库，可追溯、可恢复"]
+    },
+    sleep: {
+      kicker: "Sleep", dot: "#5e5ce6", title: "Sleep · 后台学习",
+      role: "业务空闲且有待办时启动：回放经历、按问题展开只读调查，最后提交结构化学习结果。",
+      rules: ["最多 8 项只读能力，无 Shell、无写入、无外发", "只提交学习结果，不直接修改正式知识", "被抢占时保存进度，恢复后只做剩余工作"]
+    },
+    core: {
+      kicker: "内核", dot: "#0071e3", title: "共享执行内核",
+      role: "推进一次逻辑执行：组织上下文、调用模型、执行本次会话授权的工具，并管理预算、取消与检查点。",
+      rules: ["能力按会话显式注入，不靠模式分支", "Awake、Sleep、RSI 试验共用同一个内核"]
+    },
+    context: {
+      kicker: "内核组件", dot: "#0071e3", title: "上下文引擎",
+      role: "在预算内整理每一步的模型输入：压缩历史，并按当前问题保留关键证据（Query-aware Highlight）。",
+      rules: ["标明省略位置与可回读坐标", "同一套引擎同时服务 Awake 与 Sleep"]
+    },
+    model: {
+      kicker: "内核组件", dot: "#0071e3", title: "模型客户端",
+      role: "统一多 Provider 协议、流式输出、工具调用解析、重试与用量统计。",
+      rules: ["不同模型服务的差异收拢到一个稳定接口", "重试同样受预算与取消约束"]
+    },
+    toolset: {
+      kicker: "内核组件", dot: "#0071e3", title: "会话 Toolset",
+      role: "按会话身份显式声明并授权本次可用的工具，每次调用前重查许可、范围与参数。",
+      rules: ["声明与执行从同一张能力表派生", "共用实现，不继承前台权限"]
+    },
+    loop: {
+      kicker: "内核组件", dot: "#0071e3", title: "循环推进",
+      role: "驱动模型 → 工具 → 观察的主循环，并负责预算检查、取消响应与可恢复检查点。",
+      rules: ["一次执行可暂停、可恢复、可计量", "每次模型调用与工具执行前检查预算与许可"]
+    },
+    knowledge: {
+      kicker: "知识体系", dot: "#ff9500", title: "一套知识体系",
+      role: "事实先被只读还原，再由 Sleep 形成学习结果，经统一接收边界核验、路由，最后成为正式知识。",
+      rules: ["一个事实一个权威来源", "审核状态与现实有效性分开记录", "旧版本、反证与审核依据都保留"]
+    },
+    k1: {
+      kicker: "知识体系 · 01", dot: "#94a3b8", title: "经历与证据",
+      role: "Sleep 读取的材料：已授权的经历事实（run、消息、事件、证据、任务），以及当前项目文件与知识版本。",
+      rules: ["按授权范围读取，不做隐式副作用", "引用必须能回到原始材料"]
+    },
+    k2: {
+      kicker: "知识体系 · 02", dot: "#8b5cf6", title: "学习结果 LearningResult",
+      role: "Sleep 调查后提交的结构化发现，零到多条；每条包含主张、证据引用、反证、适用范围与限制。",
+      rules: ["findings 可以为空，与提交失败不同", "不能自报生效、版本号或可信分数"]
+    },
+    k3: {
+      kicker: "知识体系 · 03", dot: "#3b82f6", title: "核验 · 人工审核 · RSI",
+      role: "Host 的单一接收边界：核验权限、结构与证据，去重后路由到四种去向——Memory、Wiki、Skill 与待验证建议。",
+      rules: ["Memory / Wiki 走人工审核", "Skill 初审后进入隔离 RSI 试验与发布复核", "建议只展示验证方法，不注入、不执行"]
+    },
+    k4: {
+      kicker: "知识体系 · 04", dot: "#f59e0b", title: "正式知识",
+      role: "经审核或发布复核生效的 Memory、Wiki 与 Skill，按范围注入后续 Awake 任务，同时作为 Sleep 只读对照的依据。",
+      rules: ["审核状态与现实有效性分开记录", "保留旧版本、审核依据与反证", "被拒绝或隔离后不再进入上下文"]
+
+    }
+  };
+
+  const EDGES = {
+    "entry-host": ["entry", "host"],
+    "host-awake": ["host", "awake"],
+    "host-sleep": ["host", "sleep"],
+    "awake-core": ["awake", "core"],
+    "sleep-core": ["sleep", "core"],
+    "sleep-k1": ["sleep", "k1"],
+    "k1-k2": ["k1", "k2"],
+    "k2-k3": ["k2", "k3"],
+    "k3-k4": ["k3", "k4"],
+    "k4-awake": ["k4", "awake"]
+  };
+
+  const MODES = {
+    overview: {
+      narration: "一个执行内核，两种工作状态，一套知识体系。点击任意组件查看详情。",
+      nodes: "all",
+      edges: []
+    },
+    awake: {
+      narration: "Awake · 有用户任务时：从入口经 Host 立即进入前台会话，由共享内核执行，每一次调用都被完整记录。",
+      nodes: ["entry", "host", "awake", "core", "context", "model", "toolset", "loop"],
+      edges: ["entry-host", "host-awake", "awake-core"]
+    },
+    sleep: {
+      narration: "Sleep · 业务空闲且有待办时：只读回放与调查，学习结果经审核或试验验证后才成为正式知识，再回到下一次 Awake 任务。",
+      nodes: ["host", "sleep", "core", "context", "model", "toolset", "loop", "knowledge", "k1", "k2", "k3", "k4", "awake"],
+      edges: ["host-sleep", "sleep-core", "sleep-k1", "k1-k2", "k2-k3", "k3-k4", "k4-awake"]
+    }
+  };
+
+  const stage = document.getElementById("stage");
+  const narration = document.getElementById("narration");
+  const nodeEls = Array.from(stage.querySelectorAll("[data-id]"));
+  const edgeEls = Array.from(stage.querySelectorAll(".edge"));
+  const modeBtns = Array.from(document.querySelectorAll(".segmented [data-mode]"));
+
+  // 沿每条连线流动的小光点：路径长度决定时长，速度大致恒定
+  const flowMap = {};
+  (function buildFlows() {
+    const group = document.getElementById("edgeFlows");
+    const reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (!group || reduce) return;
+    const svgNS = "http://www.w3.org/2000/svg";
+    edgeEls.forEach((el, i) => {
+      const name = el.dataset.edge;
+      const d = el.getAttribute("d");
+      const len = typeof el.getTotalLength === "function" ? el.getTotalLength() : 120;
+      const dur = Math.max(1.8, len / 110);
+      const dot = document.createElementNS(svgNS, "circle");
+      dot.setAttribute("r", "2.6");
+      dot.setAttribute("class", "flow");
+      dot.setAttribute("data-edge", name);
+      const motion = document.createElementNS(svgNS, "animateMotion");
+      motion.setAttribute("dur", dur.toFixed(2) + "s");
+      motion.setAttribute("begin", (-((i * 0.37) % dur)).toFixed(2) + "s");
+      motion.setAttribute("repeatCount", "indefinite");
+      motion.setAttribute("path", d);
+      dot.appendChild(motion);
+      group.appendChild(dot);
+      flowMap[name] = dot;
+    });
+  })();
+
+  let currentMode = "overview";
+  let selectedId = null;
+
+  function clearClasses() {
+    nodeEls.forEach(el => el.classList.remove("selected", "related", "dim"));
+    edgeEls.forEach(el => el.classList.remove("active", "related", "dim"));
+    Object.keys(flowMap).forEach(k => flowMap[k].classList.remove("is-active", "is-related", "is-dim"));
+    stage.classList.remove("has-focus");
+  }
+
+  function applyMode(mode) {
+    currentMode = mode;
+    selectedId = null;
+    clearClasses();
+    modeBtns.forEach(b => b.classList.toggle("is-active", b.dataset.mode === mode));
+
+    const cfg = MODES[mode];
+    narration.textContent = cfg.narration;
+
+    if (cfg.nodes !== "all") {
+      const allowed = new Set(cfg.nodes);
+      nodeEls.forEach(el => {
+        if (el.dataset.id === "knowledge") return;
+        if (!allowed.has(el.dataset.id)) el.classList.add("dim");
+      });
+      const activeEdges = new Set(cfg.edges);
+      edgeEls.forEach(el => {
+        const flow = flowMap[el.dataset.edge];
+        if (activeEdges.has(el.dataset.edge)) {
+          el.classList.add("active");
+          if (flow) flow.classList.add("is-active");
+        } else {
+          el.classList.add("dim");
+          if (flow) flow.classList.add("is-dim");
+        }
+      });
+    }
+  }
+
+  function selectNode(id) {
+    if (!NODES[id]) return;
+    if (selectedId === id) { clearFocus(); return; }
+    selectedId = id;
+    clearClasses();
+    stage.classList.add("has-focus");
+
+    const relatedNodes = new Set([id]);
+    edgeEls.forEach(el => {
+      const [a, b] = EDGES[el.dataset.edge];
+      if (a === id || b === id) {
+        el.classList.add("related");
+        const flow = flowMap[el.dataset.edge];
+        if (flow) flow.classList.add("is-related");
+        relatedNodes.add(a);
+        relatedNodes.add(b);
+      }
+    });
+    nodeEls.forEach(el => {
+      if (el.dataset.id === id) el.classList.add("selected");
+      else if (relatedNodes.has(el.dataset.id)) el.classList.add("related");
+    });
+    narration.textContent = NODES[id].title + " · " + NODES[id].role;
+  }
+
+  function clearFocus() {
+    selectedId = null;
+    applyMode(currentMode);
+  }
+
+  stage.addEventListener("click", (e) => {
+    const target = e.target.closest("[data-id]");
+    if (!target) { clearFocus(); return; }
+    if (target.classList.contains("knowledge")) return;
+    selectNode(target.dataset.id);
+  });
+
+  stage.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" && e.key !== " ") return;
+    const target = e.target.closest("[data-id]");
+    if (!target) return;
+    if (target.classList.contains("knowledge")) return;
+    e.preventDefault();
+    selectNode(target.dataset.id);
+  });
+
+  modeBtns.forEach(btn => btn.addEventListener("click", () => applyMode(btn.dataset.mode)));
+
+  function applyHash() {
+    const h = location.hash.replace(/^#/, "");
+    if (!h) { applyMode("overview"); return; }
+    if (MODES[h]) { applyMode(h); return; }
+    if (h.startsWith("node=")) {
+      const id = h.slice(5);
+      applyMode("overview");
+      if (NODES[id]) selectNode(id);
+      return;
+    }
+    applyMode("overview");
+  }
+  window.addEventListener("hashchange", applyHash);
+  applyHash();
+
+  /* ================= 模块 1：生命周期 ================= */
+  const LIFECYCLE = [
+    {
+      status: "休眠 · 暂无待办", statusClass: "",
+      meta: "模型调用 0 次",
+      caption: "等待学习许可",
+      note: "业务空闲但没有可学习内容时保持静默，不发起模型请求。"
+    },
+    {
+      status: "Sleep · 学习中", statusClass: "is-sleep",
+      meta: "已读 2 / 5 条经历 · 正在只读调查",
+      caption: "学习中 · 2 / 5",
+      note: "Host 授予本次工作许可，Sleep 在授权范围内读取经历与只读证据。"
+    },
+    {
+      status: "Awake · 执行中", statusClass: "is-awake",
+      meta: "前台任务优先 · Sleep 进度已保存",
+      caption: "已暂停 · 进度已保存",
+      note: "前台任务到达的瞬间，Host 撤销旧许可并放行 Awake，不等待后台模型返回。"
+    },
+    {
+      status: "休眠 · 已完成", statusClass: "",
+      meta: "已提交 1 条学习结果 · 等待审核",
+      caption: "已完成 5 / 5 · 提交 1 条结果",
+      note: "前台任务结束后再次空闲，Sleep 核实权限与新增经历，从剩余进度继续。"
+    }
+  ];
+
+  const lifecycle = document.getElementById("lifecycle");
+  const lifeStatus = document.getElementById("lifeStatus");
+  const lifeStatusText = document.getElementById("lifeStatusText");
+  const lifeMeta = document.getElementById("lifeMeta");
+  const lifeNote = document.getElementById("lifeNote");
+  const sleepCaption = document.getElementById("sleepCaption");
+  const lifeBtns = Array.from(document.querySelectorAll(".life-steps [data-step]"));
+
+  function setLifeStep(step) {
+    const cfg = LIFECYCLE[step];
+    lifecycle.dataset.step = step;
+    lifeStatus.className = "life-status " + cfg.statusClass;
+    lifeStatusText.textContent = cfg.status;
+    lifeMeta.textContent = cfg.meta;
+    lifeNote.textContent = cfg.note;
+    sleepCaption.textContent = cfg.caption;
+    lifeBtns.forEach(b => b.classList.toggle("is-active", Number(b.dataset.step) === step));
+  }
+  lifeBtns.forEach(b => b.addEventListener("click", () => setLifeStep(Number(b.dataset.step))));
+  setLifeStep(0);
+
+  /* ================= 模块 2：三种会话 ================= */
+  const SESSIONS = {
+    awake: {
+      name: "Awake 会话", color: "#34c759", bg: "rgba(52,199,89,.12)", icon: "sun",
+      tagline: "处理用户任务、任务恢复与自动化。",
+      tags: ["前台优先", "完整权限", "完整记录"],
+      attrs: [
+        ["目标与初始材料", "用户请求、会话、活动任务、正式知识、必要工具目录"],
+        ["可用能力", "已授权的前台工具，以及审批机制"],
+        ["资源与停止", "用户取消、运行上限、可恢复检查点"],
+        ["记录去向", "会话、Run、证据与完整 Trace"],
+        ["谁解释结果", "Host 完成用户交付"]
+      ]
+    },
+    sleep: {
+      name: "Sleep 会话", color: "#5e5ce6", bg: "rgba(94,92,230,.12)", icon: "moon",
+      tagline: "回放经历、只读调查并提名知识。",
+      tags: ["空闲启动", "只读能力 ≤ 8", "可抢占可恢复"],
+      attrs: [
+        ["目标与初始材料", "本批经历目录、待核实问题、授权范围、恢复摘要"],
+        ["可用能力", "最多 8 项只读能力，无写入、Shell 与外发"],
+        ["资源与停止", "空闲许可、抢占、预算耗尽、手动暂停"],
+        ["记录去向", "独立睡眠账本：进度、用量与接收回执"],
+        ["谁解释结果", "Host 核验并路由学习结果"]
+      ]
+    },
+    trial: {
+      name: "Trial 会话", color: "#d97706", bg: "rgba(255,149,0,.12)", icon: "trial",
+      tagline: "在隔离环境中验证 Skill 候选。",
+      tags: ["显式调度", "隔离世界", "计入繁忙"],
+      attrs: [
+        ["目标与初始材料", "隔离 Case、指定 Skill 版本、试验设定与锁定模型"],
+        ["可用能力", "仅限隔离试验世界的实验许可能力"],
+        ["资源与停止", "Trial 超时、取消与故障分类"],
+        ["记录去向", "封存轨迹、费用、恢复与分析记录"],
+        ["谁解释结果", "RSI 评分、回归与留出验证"]
+      ]
+    }
+  };
+
+  const ICONS = {
+    sun: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>',
+    moon: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>',
+    trial: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4a2 2 0 0 0 1.8-3l-5-9V3"/></svg>'
+  };
+
+  const sessionGrid = document.getElementById("sessionGrid");
+  const sessionBtns = Array.from(document.querySelectorAll(".session-tabs [data-session]"));
+
+  function renderSession(key) {
+    const s = SESSIONS[key];
+    const attrs = s.attrs.map(([label, value]) => `
+      <div class="attr-row">
+        <div class="attr-label">${label}</div>
+        <div class="attr-value">${value}</div>
+      </div>`).join("");
+    sessionGrid.innerHTML = `
+      <div class="session-profile">
+        <span class="prof-badge" style="background:${s.bg};color:${s.color}">${ICONS[s.icon]}</span>
+        <h3>${s.name}</h3>
+        <p>${s.tagline}</p>
+        <div class="prof-tags">${s.tags.map(t => `<span>${t}</span>`).join("")}</div>
+      </div>
+      <div class="session-attrs">${attrs}</div>`;
+  }
+  sessionBtns.forEach(b => b.addEventListener("click", () => {
+    sessionBtns.forEach(x => x.classList.toggle("is-active", x === b));
+    renderSession(b.dataset.session);
+  }));
+  renderSession("awake");
+
+  /* ================= 模块 3：只读工具 ================= */
+  const TOOLS = [
+    { name: "experience_read", zh: "读取经历视图", sees: "授权经历的概览、指定阶段时间线与任务操作。", limit: "分段、脱敏、去副本，不返回整库。" },
+    { name: "experience_related", zh: "查询经历关系", sees: "恢复、同会话、自动化、任务与候选之间的关联。", limit: "先限定范围再检索，关系和依据可见。" },
+    { name: "experience_resolve", zh: "解析证据片段", sees: "已定位的原话、结果片段、请求中可见的证据与缺口。", limit: "不返回任意原始请求、凭证或隐藏推理。" },
+    { name: "knowledge_search", zh: "检索正式知识", sees: "已允许查看的 Memory、Wiki、Skill 相关片段与状态。", limit: "不增加使用次数，不创建向量索引。" },
+    { name: "knowledge_read", zh: "读取知识条目", sees: "指定条目、版本、来源、适用范围与必要历史。", limit: "Skill 只当资料，不激活、不执行。" },
+    { name: "list_files", zh: "列出项目文件", sees: "当前项目允许的目录与文件线索。", limit: "限制根目录、深度与条数，不越过链接到未授权区域。" },
+    { name: "search_text", zh: "定位文本片段", sees: "指定范围内的命中、上下文、文件与行号。", limit: "不是 Shell，限匹配规模、类型、耗时与回传量。" },
+    { name: "read_file", zh: "分段读取文件", sees: "授权文件的某一段与可复核坐标。", limit: "打开时重检最终路径、版本与大小。" }
+  ];
+
+  const toolsGrid = document.getElementById("toolsGrid");
+  const toolDetail = document.getElementById("toolDetail");
+
+  function renderToolDetail(idx) {
+    const t = TOOLS[idx];
+    toolDetail.innerHTML = `
+      <div class="insp-body">
+        <span class="insp-kicker"><span class="dot" style="background:#5e5ce6"></span>SLEEP 只读工具</span>
+        <h3 class="insp-title">${t.name}</h3>
+        <div class="insp-section">
+          <h4>能看到</h4>
+          <p>${t.sees}</p>
+        </div>
+        <div class="insp-section">
+          <h4>限制</h4>
+          <p>${t.limit}</p>
+        </div>
+      </div>`;
+  }
+
+  toolsGrid.innerHTML = TOOLS.map((t, i) => `
+    <button type="button" class="tool-btn${i === 0 ? " is-active" : ""}" data-tool="${i}">
+      <div class="tool-name">${t.name}</div>
+      <div class="tool-zh">${t.zh}</div>
+    </button>`).join("");
+
+  const toolBtns = Array.from(toolsGrid.querySelectorAll(".tool-btn"));
+  toolBtns.forEach(btn => btn.addEventListener("click", () => {
+    toolBtns.forEach(x => x.classList.toggle("is-active", x === btn));
+    renderToolDetail(Number(btn.dataset.tool));
+  }));
+  renderToolDetail(0);
+
+  /* ================= 模块 4：知识去向 ================= */
+  const DESTS = {
+    memory: {
+      name: "Memory", brief: "用户偏好 · 后如何被服务", dot: "#0071e3",
+      judge: "用户在以后、在何种范围内希望怎样被服务？",
+      example: "“以后报告测试结果，要给出退出码和失败数。”——只属于当前用户的报告偏好。",
+      badge: "用户偏好 · 稳定意图",
+      path: ["结构化发现：主张、范围与证据引用", "人工审核：相关 · 来源 · 适用 · 敏感 · 注入", "成为正式 Memory，按范围注入后续任务"]
+    },
+    wiki: {
+      name: "Wiki", brief: "项目事实 · 可核实", dot: "#30b0c7",
+      judge: "关于项目、版本、决策或历史，什么可以核实？",
+      example: "“该版本的 Shell 工具返回包含退出码文本。”——附源码位置与当时证据。",
+      badge: "项目事实 · 可核实",
+      path: ["候选差异：断言性质与来源位置", "人工审核：核对主张、原版本与证据", "成为正式 Wiki，保留旧版与替换关系"]
+    },
+    skill: {
+      name: "Skill", brief: "可复用方法 · 需验证", dot: "#5e5ce6",
+      judge: "能否描述适用条件、前置、步骤、验证和例外，供不同任务复用？",
+      example: "“报告测试与构建结果前，先核对退出码、结果摘要与冲突。”——是否更好仍需独立验证。",
+      badge: "可复用方法 · 需独立验证",
+      path: ["Skill 候选：先通过初审", "隔离 RSI 试验：回归 · 留出 · 质量门槛", "发布复核通过，成为新版本 Skill"]
+    },
+    idea: {
+      name: "待验证建议", brief: "未证实线索 · 仅展示", dot: "#ff9500",
+      judge: "目前只知道现象或猜测，如何证明？",
+      example: "“长输出裁剪可能让模型漏掉失败摘要。”——原因尚未证实，需要对照验证。",
+      badge: "未证实线索 · 仅展示",
+      path: ["待验证建议：问题、假设与缺什么", "只展示验证方法与状态", "不注入后续任务、不执行、不建新知识库"]
+    }
+  };
+  const DEST_ORDER = ["memory", "wiki", "skill", "idea"];
+
+  const destTabs = document.getElementById("destTabs");
+  const destDetail = document.getElementById("destDetail");
+
+  function renderDest(key) {
+    const d = DESTS[key];
+    destDetail.innerHTML = `
+      <div>
+        <div class="dest-block">
+          <h4>归属判断</h4>
+          <p>${d.judge}</p>
+        </div>
+        <div class="dest-block">
+          <h4>例子</h4>
+          <div class="dest-example">${d.example}</div>
+        </div>
+        <span class="dest-badge">${d.badge}</span>
+      </div>
+      <div>
+        <div class="dest-path-title">生效路径</div>
+        <div class="path-steps">
+          ${d.path.map((p, i) => `<div class="path-step"><span class="path-num">${i + 1}</span>${p}</div>`).join("")}
+        </div>
+      </div>`;
+  }
+
+  destTabs.innerHTML = DEST_ORDER.map((key, i) => {
+    const d = DESTS[key];
+    return `
+      <button type="button" class="dest-tab${i === 0 ? " is-active" : ""}" data-dest="${key}">
+        <span class="dest-kicker"><span class="dot" style="background:${d.dot}"></span>${String(i + 1).padStart(2, "0")}</span>
+        <div class="dest-name">${d.name}</div>
+        <div class="dest-brief">${d.brief}</div>
+      </button>`;
+  }).join("");
+
+  const destBtns = Array.from(destTabs.querySelectorAll(".dest-tab"));
+  destBtns.forEach(btn => btn.addEventListener("click", () => {
+    destBtns.forEach(x => x.classList.toggle("is-active", x === btn));
+    renderDest(btn.dataset.dest);
+  }));
+  renderDest("memory");
+
+  /* ================= 模块 A：上下文引擎（量筒 + 放大镜） ================= */
+  const TUBE_CAP = 32000;
+  const TUBE_H = 288;
+  const TUBE_SCALE = TUBE_H / TUBE_CAP;
+
+  const LAYER_META = [
+    { key: "fixed",   name: "固定注入", color: "#c7d2fe" },
+    { key: "history", name: "早期历史", color: "#bae6fd" },
+    { key: "tool",    name: "工具结果", color: "#fde0b8" },
+    { key: "recent",  name: "最近对话", color: "#c8ecd2" },
+    { key: "current", name: "当前问题", color: "#e9d5ff" }
+  ];
+
+  const CTX_STEPS = [
+    {
+      fixed:   { tokens: 4200,  desc: "系统 · 核心记忆 · 活动任务", intube: "固定注入" },
+      history: { tokens: 9600,  desc: "早期对话 · 12 条原文", intube: "早期历史" },
+      tool:    { tokens: 24000, desc: "原文全文 · 36,032 字符", intube: "工具结果" },
+      recent:  { tokens: 7000,  desc: "最近 4 轮对话原文", intube: "最近对话" },
+      current: { tokens: 1000,  desc: "本次用户问题", intube: "当前问题" },
+      note: "原文是完整历史；在发给模型之前，引擎会先按预算检查这一次装填是否超限。"
+    },
+    {
+      fixed:   { tokens: 4200,  desc: "系统 · 核心记忆 · 活动任务", intube: "固定注入" },
+      history: { tokens: 9600,  desc: "早期对话 · 12 条原文", intube: "早期历史" },
+      tool:    { tokens: 12400, desc: "首 12,000 字符 + …省略 12,032 字符… + 尾 4,000 字符", intube: "工具 · 压缩" },
+      recent:  { tokens: 7000,  desc: "最近 4 轮对话原文", intube: "最近对话" },
+      current: { tokens: 1000,  desc: "本次用户问题", intube: "当前问题" },
+      note: "长工具结果超过单条上限时保留首尾与省略标记；原文和回读坐标仍留在数据库，不伪造不存在的内容。"
+    },
+    {
+      fixed:   { tokens: 4200,  desc: "系统 · 核心记忆 · 活动任务", intube: "固定注入" },
+      history: { tokens: 2000,  desc: "滚动摘要：覆盖早期 12 条消息，保留关键引用", intube: "滚动摘要" },
+      tool:    { tokens: 12400, desc: "首 12,000 字符 + …省略 12,032 字符… + 尾 4,000 字符", intube: "工具 · 压缩" },
+      recent:  { tokens: 7000,  desc: "最近 4 轮对话原文", intube: "最近对话" },
+      current: { tokens: 1000,  desc: "本次用户问题", intube: "当前问题" },
+      note: "仍然超出预算时，把较早的对话滚动压缩成摘要；摘要同样计入预算，并保留关键引用。"
+    },
+    {
+      fixed:   { tokens: 4200,  desc: "系统 · 核心记忆 · 活动任务", intube: "固定注入" },
+      history: { tokens: 2000,  desc: "滚动摘要：覆盖早期 12 条消息，保留关键引用", intube: "滚动摘要" },
+      tool:    { tokens: 6800,  desc: "Query-aware Highlight 按问题选出的证据窗口", intube: "证据摘录" },
+      recent:  { tokens: 7000,  desc: "最近 4 轮对话原文", intube: "最近对话" },
+      current: { tokens: 1000,  desc: "本次用户问题", intube: "当前问题" },
+      note: "工具结果层进一步按当前问题挑选证据窗口：只留下有判别力的片段、省略标记和回读坐标，用更少的 token 保住关键事实。"
+    },
+    {
+      fixed:   { tokens: 4200,  desc: "系统 · 核心记忆 · 活动任务", intube: "固定注入" },
+      history: { tokens: 2000,  desc: "滚动摘要：覆盖早期 12 条消息，保留关键引用", intube: "滚动摘要" },
+      tool:    { tokens: 6800,  desc: "Query-aware Highlight 按问题选出的证据窗口", intube: "证据摘录" },
+      recent:  { tokens: 7000,  desc: "最近 4 轮对话原文", intube: "最近对话" },
+      current: { tokens: 1000,  desc: "本次用户问题", intube: "当前问题" },
+      note: "调用模型前保存本次请求快照，记录模型实际收到的输入；事后可以核对证据是在哪一步被留下或省略的。"
+    }
+  ];
+
+  const ctxUsed = document.getElementById("ctxUsed");
+  const ctxStatus = document.getElementById("ctxStatus");
+  const tubeStack = document.getElementById("tubeStack");
+  const ctxLegend = document.getElementById("ctxLegend");
+  const legendTotal = document.getElementById("legendTotal");
+  const ctxNote = document.getElementById("ctxNote");
+  const ctxMagnifier = document.getElementById("ctxMagnifier");
+  const ctxBtns = Array.from(document.querySelectorAll(".ctx-steps [data-ctx]"));
+
+  let magOpen = false;
+
+  function setMagnifier(open) {
+    magOpen = open;
+    ctxMagnifier.hidden = !open;
+    const toggle = document.getElementById("magToggle");
+    if (toggle) {
+      toggle.setAttribute("aria-expanded", String(open));
+      toggle.classList.toggle("is-open", open);
+    }
+  }
+
+  function renderTube(cfg) {
+    let offset = 0;
+    let html = "";
+    LAYER_META.forEach(meta => {
+      const layer = cfg[meta.key];
+      const h = layer.tokens * TUBE_SCALE;
+      const showLabel = h >= 22;
+      html += `<div class="seg" style="bottom:${offset}px;height:${Math.max(h - 1, 1)}px;background:${meta.color}">${showLabel ? `<span>${layer.intube}</span>` : ""}</div>`;
+      offset += h;
+    });
+    const total = LAYER_META.reduce((sum, m) => sum + cfg[m.key].tokens, 0);
+    if (total > TUBE_CAP) {
+      const overflowH = (total - TUBE_CAP) * TUBE_SCALE;
+      html += `<div class="seg-overflow" style="bottom:${TUBE_H}px;height:${overflowH}px"></div>`;
+      html += `<div class="overflow-badge" style="bottom:${TUBE_H + overflowH + 6}px">超出 +${(total - TUBE_CAP).toLocaleString("en-US")} tokens</div>`;
+    } else if (total < TUBE_CAP) {
+      const offPx = total * TUBE_SCALE;
+      html += `<div class="remain-zone" style="bottom:${offPx}px;height:${Math.max(TUBE_H - offPx - 2, 2)}px">余量 ${(TUBE_CAP - total).toLocaleString("en-US")} tokens</div>`;
+    }
+    tubeStack.innerHTML = html;
+  }
+
+  function renderLegend(cfg) {
+    ctxLegend.innerHTML = LAYER_META.map(meta => {
+      const layer = cfg[meta.key];
+      const lensBtn = meta.key === "tool"
+        ? `<button type="button" class="lens-btn${magOpen ? " is-open" : ""}" id="magToggle" aria-expanded="${magOpen}">
+             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/><path d="M11 8v6M8 11h6"/></svg>放大镜
+           </button>`
+        : "";
+      return `<div class="layer-row">
+        <span class="swatch" style="background:${meta.color}"></span>
+        <div class="layer-main">
+          <div class="layer-name">${meta.name}${lensBtn}</div>
+          <div class="layer-desc">${layer.desc}</div>
+        </div>
+        <span class="layer-val">${layer.tokens.toLocaleString("en-US")}</span>
+      </div>`;
+    }).join("");
+    const toggle = document.getElementById("magToggle");
+    if (toggle) toggle.addEventListener("click", () => setMagnifier(!magOpen));
+  }
+
+  function setCtxStep(step) {
+    const cfg = CTX_STEPS[step];
+    const total = LAYER_META.reduce((sum, m) => sum + cfg[m.key].tokens, 0);
+    const over = total > TUBE_CAP;
+
+    ctxUsed.textContent = total.toLocaleString("en-US");
+    ctxStatus.textContent = over ? "超出 " + (total - TUBE_CAP).toLocaleString("en-US")
+                                 : "余量 " + (TUBE_CAP - total).toLocaleString("en-US");
+    ctxStatus.className = "status-pill " + (over ? "is-over" : "is-ok");
+    legendTotal.textContent = "总计 " + total.toLocaleString("en-US") + " tokens";
+    ctxNote.textContent = cfg.note;
+    ctxBtns.forEach(b => b.classList.toggle("is-active", Number(b.dataset.ctx) === step));
+
+    renderTube(cfg);
+    renderLegend(cfg);
+    if (step === 3) setMagnifier(true);
+  }
+  ctxBtns.forEach(b => b.addEventListener("click", () => setCtxStep(Number(b.dataset.ctx))));
+
+  /* ---- 放大镜内部：Query-aware Highlight ---- */
+  const LOG_LINES = [
+    { n: "30201", lv: "INFO",  msg: "任务开始 run=R1024" },
+    { n: "35211", lv: "WARN",  msg: "上游请求超时，第 1 次重试" },
+    { n: "41005", lv: "WARN",  msg: "上游请求超时，第 2 次重试" },
+    { n: "52889", lv: "INFO",  msg: "上游恢复，继续执行" },
+    { n: "52890", lv: "INFO",  msg: "模型输入 82,000 tokens，缓存命中 5,000" },
+    { n: "60210", lv: "INFO",  msg: "开始导出结果到 out/report.json" },
+    { n: "61887", lv: "ERROR", msg: "导出失败：FileNotFoundError" },
+    { n: "61888", lv: "ERROR", msg: "找不到文件 out/report.json" },
+    { n: "61950", lv: "INFO",  msg: "已保存检查点" },
+    { n: "62001", lv: "INFO",  msg: "任务结束：status=failed" }
+  ];
+
+  const HL_QS = [
+    {
+      evidence: [6, 7, 9],
+      counter: [1, 2, 3],
+      concl: [
+        "导出时找不到 <code>out/report.json</code>（<code>61888</code>），导出失败（<code>61887</code>），任务随之失败（<code>62001</code>）。",
+        "两次超时看起来可疑，但 <code>52889</code> 已经恢复——它们是<strong>反证</strong>：说明超时不是这次失败的原因。"
+      ]
+    },
+    {
+      evidence: [4],
+      counter: [],
+      concl: [
+        "模型输入 <strong>82,000 tokens</strong>，其中缓存命中 <strong>5,000</strong>，未命中 <strong>77,000</strong>。"
+      ]
+    },
+    {
+      evidence: [1, 2, 3],
+      counter: [],
+      concl: [
+        "共超时 <strong>2 次</strong>（<code>35211</code>、<code>41005</code>）；两次都自动重试，并在 <code>52889</code> 恢复。"
+      ]
+    }
+  ];
+
+  const magSrc = document.getElementById("magSrc");
+  const magOut = document.getElementById("magOut");
+  const evConcl = document.getElementById("evConcl");
+  const evLegend = document.getElementById("evLegend");
+  const evOutMeta = document.getElementById("evOutMeta");
+  const hlBtns = Array.from(document.querySelectorAll(".hl-questions [data-q]"));
+
+  function logRow(L, cls, tagHtml) {
+    return `<div class="log-line ${cls}">
+      <span class="ln">${L.n}</span>
+      <span class="lv ${L.lv}">${L.lv}</span>
+      <span class="msg">${L.msg}</span>${tagHtml || ""}
+    </div>`;
+  }
+
+  function setHighlight(qIndex) {
+    const q = HL_QS[qIndex];
+    const isEv = i => q.evidence.includes(i);
+    const isCounter = i => q.counter.includes(i);
+
+    magSrc.innerHTML = LOG_LINES.map((L, i) => {
+      if (isEv(i)) return logRow(L, "is-ev");
+      if (isCounter(i)) return logRow(L, "is-counter");
+      return logRow(L, "is-omit");
+    }).join("");
+
+    const picked = []
+      .concat(q.evidence.map(i => ({ i, kind: "evidence" })))
+      .concat(q.counter.map(i => ({ i, kind: "counter" })))
+      .sort((a, b) => a.i - b.i);
+
+    let out = "";
+    let prev = -1;
+    picked.forEach(p => {
+      const gap = p.i - prev - 1;
+      if (gap > 0) out += `<div class="ev-gap">省略 ${gap} 行</div>`;
+      const tag = p.kind === "evidence"
+        ? `<span class="ev-tag evidence">证据</span>`
+        : `<span class="ev-tag counter">反证</span>`;
+      out += logRow(LOG_LINES[p.i], p.kind === "evidence" ? "is-ev" : "is-counter", tag);
+      prev = p.i;
+    });
+    const tail = LOG_LINES.length - 1 - prev;
+    if (tail > 0) out += `<div class="ev-gap">省略 ${tail} 行</div>`;
+    magOut.innerHTML = out;
+
+    evOutMeta.textContent = "6,800 tokens · 选中 " + picked.length + " / " + LOG_LINES.length + " 行";
+    evLegend.innerHTML =
+      `<span><i style="background:#7fb6f5"></i>证据（发给模型）</span>` +
+      (q.counter.length ? `<span><i style="background:#ffb454"></i>反证（一起发给模型）</span>` : "") +
+      `<span><i style="background:#d4d4da"></i>未选中（折叠）</span>`;
+    evConcl.innerHTML = q.concl.map(p => `<p>${p}</p>`).join("");
+    hlBtns.forEach(b => b.classList.toggle("is-active", Number(b.dataset.q) === qIndex));
+  }
+  hlBtns.forEach(b => b.addEventListener("click", () => setHighlight(Number(b.dataset.q))));
+
+  /* ================= 模块 A2：工具渐进式披露 ================= */
+  const TD_CORE = ["read_file", "list_files", "write_file", "shell", "web_search", "get_current_time", "task_create", "task_update", "task_get", "task_list", "tool_catalog"];
+  const TD_OPTIONAL = [
+    "artifact_publish", "http_request", "history_search", "history_read", "session_search",
+    "memory_list", "memory_read", "memory_create", "memory_update", "memory_archive",
+    "core_memory_update", "core_memory_remove", "wiki_search", "wiki_read", "wiki_propose",
+    "skill_read", "skill_resource_read", "evidence_search", "evidence_read",
+    "automation_create", "automation_list", "automation_get", "automation_pause",
+    "automation_resume", "automation_cancel", "publish_file", "remember"
+  ];
+  const TD_QUERIES = {
+    memory: {
+      matches: ["remember", "memory_list", "memory_read", "memory_create", "memory_update", "memory_archive", "core_memory_update", "core_memory_remove"],
+      example: "memory_create"
+    },
+    wiki: {
+      matches: ["wiki_search", "wiki_read", "wiki_propose"],
+      example: "wiki_search"
+    },
+    automation: {
+      matches: ["automation_create", "automation_list", "automation_get", "automation_pause", "automation_resume", "automation_cancel"],
+      example: "automation_create"
+    },
+    skill: {
+      matches: ["skill_read", "skill_resource_read"],
+      example: "skill_read"
+    }
+  };
+
+  const tdCore = document.getElementById("tdCore");
+  const tdOpt = document.getElementById("tdOpt");
+  const tdNew = document.getElementById("tdNew");
+  const tdQs = Array.from(document.querySelectorAll("#tdQs .td-q"));
+  const tdQueryCode = document.getElementById("tdQueryCode");
+  const tdHit = document.getElementById("tdHit");
+  const tdLinkQuery = document.getElementById("tdLinkQuery");
+  const tdLinkHit = document.getElementById("tdLinkHit");
+  const tdNextCount = document.getElementById("tdNextCount");
+  const tdNextNew = document.getElementById("tdNextNew");
+  const tdNextFoot = document.getElementById("tdNextFoot");
+
+  let tdQ = "memory";
+
+  tdCore.innerHTML = TD_CORE.map(n => n === "tool_catalog"
+    ? `<span class="td-chip is-catalog"><i class="d"></i>tool_catalog<span class="tag">用它查找</span></span>`
+    : `<span class="td-chip"><i class="d"></i>${n}</span>`).join("");
+
+  function tdRender() {
+    const q = TD_QUERIES[tdQ];
+    const matched = new Set(q.matches);
+
+    tdOpt.innerHTML = TD_OPTIONAL.map(n =>
+      `<span class="td-chip ${matched.has(n) ? "is-matched" : "is-dim"}"><i class="d"></i>${n}</span>`).join("");
+    tdNew.innerHTML = q.matches.map(n =>
+      `<span class="td-chip is-new"><i class="d"></i>${n}</span>`).join("");
+
+    tdQueryCode.textContent = `query = "${tdQ}"`;
+    tdHit.textContent = `命中 ${q.matches.length} 个`;
+    tdLinkQuery.textContent = `query="${tdQ}"`;
+    tdLinkHit.textContent = `命中 ${q.matches.length} 个`;
+    tdNextCount.textContent = TD_CORE.length + q.matches.length;
+    tdNextNew.textContent = q.matches.length;
+    tdNextFoot.innerHTML = `模型现在才能调用 <code>${q.example}</code>；上一轮它只能调用 <code>tool_catalog</code>。`;
+    tdQs.forEach(b => b.classList.toggle("is-active", b.dataset.q === tdQ));
+  }
+  tdQs.forEach(b => b.addEventListener("click", () => { tdQ = b.dataset.q; tdRender(); }));
+  tdRender();
+
+  /* ================= 模块 A3：权限、审批与沙箱 ================= */
+  const GP_SCOPES = [
+    { key: "once", label: "仅本次" },
+    { key: "run", label: "本次运行" },
+    { key: "conversation", label: "当前会话" },
+    { key: "global", label: "始终允许" }
+  ];
+  const GP_RULE_SCOPES = [
+    { key: "run", label: "本次运行" },
+    { key: "conversation", label: "当前会话" },
+    { key: "global", label: "全局" }
+  ];
+
+  const GP_CASES = [
+    {
+      chip: "首次运行命令",
+      chipCode: "shell",
+      call: {
+        note: "模型想跑一遍测试",
+        tool: "shell",
+        args: [["command", '"npm test"']]
+      },
+      rule: {
+        main: "无匹配规则",
+        pill: "→ 询问",
+        tone: "warn",
+        text: "按工具和精确参数匹配规则；没命中就询问。",
+        ladderOn: []
+      },
+      approval: {
+        mode: "pending",
+        title: "执行本地命令：npm test",
+        facts: [["工具", "shell"], ["命令", "npm test"], ["原因", "执行本地命令"]],
+        chosen: "run",
+        note: "批准后写入一条精确规则：本次运行 · 允许 · shell「npm test」。同一个 Run 再跑同一条命令不再询问；若拒绝，流程在这里终止。"
+      },
+      sandbox: {
+        checks: [
+          ["ok", "工作目录", "cwd 必须落在 workspace 内"],
+          ["ok", "环境变量", "只继承 PATH、HOME、TEMP 等白名单项"],
+          ["ok", "文件系统", "workspace 内可写，系统目录只读"],
+          ["info", "平台", "macOS 用 Seatbelt；其他平台没有实现就拒绝启动"]
+        ],
+        result: { tone: "ok", label: "已执行", detail: "默认 120 秒超时，到点终止进程" }
+      }
+    },
+    {
+      chip: "再次运行同一命令",
+      chipCode: "shell",
+      call: {
+        note: "同一个 Run 里再跑一次",
+        tool: "shell",
+        args: [["command", '"npm test"']]
+      },
+      rule: {
+        main: "命中规则",
+        pill: "→ 允许",
+        tone: "ok",
+        text: "命中「本次运行」的允许规则，直接放行。",
+        ladderOn: ["run"]
+      },
+      approval: {
+        mode: "skipped",
+        title: "无需审批",
+        note: "规则已经放行，直接进入沙箱。"
+      },
+      sandbox: {
+        checks: [
+          ["ok", "工作目录", "cwd 必须落在 workspace 内"],
+          ["ok", "环境变量", "只继承 PATH、HOME、TEMP 等白名单项"],
+          ["ok", "文件系统", "workspace 内可写，系统目录只读"],
+          ["info", "平台", "macOS 用 Seatbelt；其他平台没有实现就拒绝启动"]
+        ],
+        result: { tone: "ok", label: "已执行", detail: "默认 120 秒超时，到点终止进程" }
+      }
+    },
+    {
+      chip: "写入文件",
+      chipCode: "write_file",
+      call: {
+        note: "模型想写一份报告",
+        tool: "write_file",
+        args: [["path", '"out/report.md"'], ["content", '"…"']]
+      },
+      rule: {
+        main: "无匹配规则",
+        pill: "→ 询问",
+        tone: "warn",
+        text: "规则精确到参数：换个文件就要重新判断。",
+        ladderOn: []
+      },
+      approval: {
+        mode: "pending",
+        title: "写入工作区文件：out/report.md",
+        facts: [["工具", "write_file"], ["路径", "out/report.md"], ["原因", "写入工作区文件"]],
+        chosen: "once",
+        note: "只放行这一次；下次再写同一个文件仍要询问。若拒绝，流程在这里终止。"
+      },
+      sandbox: {
+        checks: [
+          ["ok", "路径解析", "out/report.md 折叠后仍在 workspace 内"],
+          ["info", "隔离方式", "文件工具只有 Python 层边界，不是 OS 沙箱"]
+        ],
+        result: { tone: "ok", label: "写入完成", detail: "写入 1,204 字节到 report.md" }
+      }
+    },
+    {
+      chip: "读取越界路径",
+      chipCode: "read_file",
+      call: {
+        note: "模型想读工作区外的文件",
+        tool: "read_file",
+        args: [["path", '"../../.env"']]
+      },
+      rule: {
+        main: "只读工具",
+        pill: "→ 不询问",
+        tone: "neutral",
+        text: "只读工具不走审批，直接进入执行边界检查。",
+        ladderOn: []
+      },
+      approval: {
+        mode: "skipped",
+        title: "无需审批",
+        note: "只读工具不弹审批窗，直接交给路径检查。"
+      },
+      sandbox: {
+        checks: [
+          ["fail", "路径解析", "../../.env 折叠后落在 workspace 之外"],
+          ["fail", "结果", "SandboxError：Path escapes the workspace"]
+        ],
+        result: { tone: "deny", label: "已拒绝", detail: "不读取，也不返回任何内容" }
+      }
+    }
+  ];
+
+  const gpCasesEl = document.getElementById("gpCases");
+  const gpCallTool = document.getElementById("gpCallTool");
+  const gpCallArgs = document.getElementById("gpCallArgs");
+  const gpCallNote = document.getElementById("gpCallNote");
+  const gpRuleMain = document.getElementById("gpRuleMain");
+  const gpRulePill = document.getElementById("gpRulePill");
+  const gpRuleText = document.getElementById("gpRuleText");
+  const gpLadder = document.getElementById("gpLadder");
+  const gpApproval = document.getElementById("gpApproval");
+  const gpApprovalFoot = document.getElementById("gpApprovalFoot");
+  const gpChecks = document.getElementById("gpChecks");
+  const gpOutcome = document.getElementById("gpOutcome");
+  const gpOutcomeLabel = document.getElementById("gpOutcomeLabel");
+  const gpOutcomeDetail = document.getElementById("gpOutcomeDetail");
+
+  gpCasesEl.innerHTML = `<span class="gp-cases-label">换一个调用场景</span>` +
+    GP_CASES.map((c, i) => `<button type="button" class="gp-case" data-i="${i}">${c.chip}<code>${c.chipCode}</code></button>`).join("");
+  const gpCaseBtns = Array.from(gpCasesEl.querySelectorAll(".gp-case"));
+
+  let gpCase = 0;
+
+  function gpRender() {
+    const c = GP_CASES[gpCase];
+    gpCaseBtns.forEach((b, i) => b.classList.toggle("is-active", i === gpCase));
+
+    gpCallTool.textContent = c.call.tool;
+    gpCallArgs.innerHTML = c.call.args.map(([k, v]) =>
+      `<span><span class="k">${k}</span>: ${v}</span>`).join(`<span class="sep">·</span>`);
+    gpCallNote.textContent = c.call.note;
+
+    gpRuleMain.textContent = c.rule.main;
+    gpRulePill.textContent = c.rule.pill;
+    gpRulePill.className = "gp-pill is-" + c.rule.tone;
+    gpRuleText.textContent = c.rule.text;
+    gpLadder.innerHTML = GP_RULE_SCOPES.map(s =>
+      `<span class="${c.rule.ladderOn.includes(s.key) ? "is-on" : ""}">${s.label}</span>`).join("");
+
+    const ap = c.approval;
+    if (ap.mode === "pending") {
+      gpApproval.innerHTML = `
+        <div class="gp-approval">
+          <div class="gp-approval-title">${ap.title}</div>
+          <div class="gp-approval-facts">${ap.facts.map(([k, v]) =>
+            `<div><span class="fk">${k}</span><span class="fv">${v}</span></div>`).join("")}</div>
+          <div class="gp-scopes">${GP_SCOPES.map(s =>
+            `<span class="gp-scope ${s.key === ap.chosen ? "is-on" : ""}">${s.label}</span>`).join("")}</div>
+        </div>`;
+      gpApprovalFoot.textContent = ap.note;
+    } else {
+      gpApproval.innerHTML = `<div class="gp-approval gp-approval-skip">
+          <span class="gp-skip-ic">✓</span>
+          <div>
+            <div class="gp-approval-title">${ap.title}</div>
+            <div class="gp-approval-note">${ap.note}</div>
+          </div>
+        </div>`;
+      gpApprovalFoot.textContent = "";
+    }
+
+    gpChecks.innerHTML = c.sandbox.checks.map(([tone, k, v]) => {
+      const ic = tone === "ok" ? "✓" : tone === "fail" ? "✕" : "•";
+      return `<div class="gp-check is-${tone}"><span class="ic">${ic}</span><span><b>${k}</b><span class="gp-check-desc">${v}</span></span></div>`;
+    }).join("");
+    gpOutcome.className = "gp-outcome is-" + c.sandbox.result.tone;
+    gpOutcomeLabel.textContent = c.sandbox.result.label;
+    gpOutcomeDetail.textContent = c.sandbox.result.detail;
+  }
+
+  gpCaseBtns.forEach((b, i) => b.addEventListener("click", () => { gpCase = i; gpRender(); }));
+  gpRender();
+
+  /* ================= 模块 A4：记忆系统 ================= */
+  const mfStages = Array.from(document.querySelectorAll(".mf-stage"));
+  mfStages.forEach(el => {
+    const pick = () => mfStages.forEach(x => {
+      const on = x === el;
+      x.classList.toggle("is-active", on);
+      x.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+    el.addEventListener("click", pick);
+    el.addEventListener("keydown", e => {
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(); }
+    });
+  });
+
+  /* ================= 滚动显现 ================= */
+  (function initReveal() {
+    const reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduce || !("IntersectionObserver" in window)) return;
+    const els = Array.from(document.querySelectorAll(".explorer-shell, .section > .section-head, .section > .panel, .pillars > .pillar"));
+    if (!els.length) return;
+    document.documentElement.classList.add("reveal-ready");
+    els.forEach(el => el.classList.add("reveal"));
+    document.querySelectorAll(".section > .panel.reveal").forEach(el => { el.style.transitionDelay = "90ms"; });
+    document.querySelectorAll(".pillars .pillar").forEach((el, i) => { el.style.transitionDelay = (i * 90) + "ms"; });
+    const io = new IntersectionObserver((entries) => {
+      entries.forEach(entry => {
+        if (entry.isIntersecting) {
+          entry.target.classList.add("is-in");
+          io.unobserve(entry.target);
+        }
+      });
+    }, { rootMargin: "0px 0px -6% 0px", threshold: 0.01 });
+    els.forEach(el => io.observe(el));
+  })();
+
+  /* ================= 阅读导航：目录 + 进度 ================= */
+  const TOC_ITEMS = [
+    { id: "overview", n: "01", label: "总览" },
+    { id: "context-engine", n: "02", label: "上下文引擎" },
+    { id: "tool-catalog", n: "03", label: "工具渐进披露" },
+    { id: "permissions", n: "04", label: "权限与沙箱" },
+    { id: "memory", n: "05", label: "记忆系统" },
+    { id: "states", n: "06", label: "工作状态" },
+    { id: "sessions", n: "07", label: "会话" },
+    { id: "tools", n: "08", label: "权限边界" },
+    { id: "destinations", n: "09", label: "知识去向" }
+  ];
+  (function initReadNav() {
+    const secs = TOC_ITEMS.map((it, i) => {
+      const el = it.id === "overview" ? document.querySelector(".explorer") : document.getElementById(it.id);
+      return el ? { ...it, el, i } : null;
+    }).filter(Boolean);
+    if (!secs.length) return;
+
+    const tocList = document.getElementById("tocList");
+    const tocFill = document.getElementById("tocFill");
+    const tocWhere = document.getElementById("tocWhere");
+    const tocPct = document.getElementById("tocPct");
+    const mobCur = document.getElementById("mobCur");
+    const mobPct = document.getElementById("mobPct");
+    const mobToggle = document.getElementById("mobToggle");
+    const mobSheet = document.getElementById("mobSheet");
+
+    const linkHtml = (it) =>
+      `<a href="#${it.id === "overview" ? "top" : it.id}" data-i="${it.i}"><span class="n">${it.n}</span><span class="t">${it.label}</span></a>`;
+    tocList.innerHTML = secs.map(it =>
+      `<li><a class="toc-link" href="#${it.id === "overview" ? "" : it.id}" data-i="${it.i}"><span class="n">${it.n}</span><span class="t">${it.label}</span></a></li>`).join("");
+    mobSheet.innerHTML = secs.map(it =>
+      `<a href="#${it.id === "overview" ? "" : it.id}" data-i="${it.i}"><span class="n">${it.n}</span>${it.label}</a>`).join("");
+    // keep the hash out of the URL for overview (top of page)
+    tocList.querySelectorAll("a").forEach(a => {
+      a.addEventListener("click", e => {
+        if (a.dataset.i === "0") { e.preventDefault(); window.scrollTo({ top: 0, behavior: "smooth" }); }
+      });
+    });
+
+    // add ids for overview anchor if needed
+    const overviewEl = secs[0].el;
+    const progress = document.querySelector(".progress i");
+    const tocLinks = tocList.querySelectorAll("a");
+    const sheetLinks = mobSheet.querySelectorAll("a");
+    let active = -1;
+
+    function setActive(idx) {
+      if (idx === active) return;
+      active = idx;
+      const cur = secs[idx];
+      tocLinks.forEach(a => {
+        const i = Number(a.dataset.i);
+        a.classList.toggle("is-active", i === idx);
+        a.classList.toggle("is-done", i < idx);
+      });
+      sheetLinks.forEach(a => {
+        const i = Number(a.dataset.i);
+        a.classList.toggle("is-active", i === idx);
+      });
+      tocWhere.textContent = cur ? `${cur.n} ${cur.label}` : "总览";
+      mobCur.textContent = cur ? `${cur.n} ${cur.label}` : "总览";
+      // rail fill: current item position within the list
+      if (cur) {
+        const link = tocLinks[idx];
+        const inner = tocList.parentElement;
+        const top = link.offsetTop + link.offsetHeight / 2;
+        tocFill.style.height = (top / inner.offsetHeight * 100) + "%";
+      }
+    }
+
+    function onScroll() {
+      const y = window.scrollY;
+      const max = document.documentElement.scrollHeight - window.innerHeight;
+      const pct = max > 0 ? Math.min(100, Math.max(0, y / max * 100)) : 0;
+      if (progress) progress.style.width = pct.toFixed(1) + "%";
+      tocPct.textContent = Math.round(pct) + "%";
+      mobPct.textContent = Math.round(pct) + "%";
+
+      // active: last section whose top has passed the reading line
+      const line = window.innerHeight * 0.32;
+      let idx = 0;
+      for (let i = 0; i < secs.length; i++) {
+        if (secs[i].el.getBoundingClientRect().top <= line) idx = i;
+      }
+      // near bottom -> last
+      if (max > 0 && y >= max - 4) idx = secs.length - 1;
+      setActive(idx);
+    }
+
+    let raf = null;
+    window.addEventListener("scroll", () => {
+      if (raf) return;
+      raf = requestAnimationFrame(() => { raf = null; onScroll(); });
+    }, { passive: true });
+    window.addEventListener("resize", onScroll);
+
+    // mobile sheet
+    mobToggle.addEventListener("click", () => {
+      const open = mobSheet.classList.toggle("is-open");
+      mobToggle.setAttribute("aria-expanded", open ? "true" : "false");
+    });
+    sheetLinks.forEach(a => a.addEventListener("click", e => {
+      mobSheet.classList.remove("is-open");
+      mobToggle.setAttribute("aria-expanded", "false");
+      if (a.dataset.i === "0") { e.preventDefault(); window.scrollTo({ top: 0, behavior: "smooth" }); }
+    }));
+    document.addEventListener("click", e => {
+      if (!mobSheet.classList.contains("is-open")) return;
+      if (!mobSheet.contains(e.target) && !mobToggle.contains(e.target)) {
+        mobSheet.classList.remove("is-open");
+        mobToggle.setAttribute("aria-expanded", "false");
+      }
+    });
+    document.addEventListener("keydown", e => {
+      if (e.key === "Escape") { mobSheet.classList.remove("is-open"); mobToggle.setAttribute("aria-expanded", "false"); }
+    });
+
+    onScroll();
+  })();
+
+  setCtxStep(0);
+  setMagnifier(false);
+  setHighlight(0);
+
+</script>
+</body>
+</html>
